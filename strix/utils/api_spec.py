@@ -17,7 +17,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 import requests
@@ -59,7 +59,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
             raise SpecParseError(f"{p} is not valid JSON or YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise SpecParseError(f"{p} does not contain a mapping at the top level")
-    return data
+    return cast("dict[str, Any]", data)
 
 
 def classify_spec(raw: dict[str, Any]) -> str | None:
@@ -95,6 +95,7 @@ def spec_title(raw: dict[str, Any]) -> str:
     info = raw.get("info")
     if not isinstance(info, dict):
         return "API"
+    info = cast("dict[str, Any]", info)
     name = info.get("title") or info.get("name") or "API"
     return str(name).strip() or "API"
 
@@ -117,9 +118,9 @@ def _resolve_server_url(url: str, variables: Any) -> str:
     if "{" not in url or not isinstance(variables, dict):
         return url
     defaults: dict[str, str] = {}
-    for name, spec in variables.items():
-        if isinstance(spec, dict) and spec.get("default") is not None:
-            defaults[str(name)] = str(spec["default"])
+    for name, spec in cast("dict[str, Any]", variables).items():
+        if isinstance(spec, dict) and cast("dict[str, Any]", spec).get("default") is not None:
+            defaults[str(name)] = str(cast("dict[str, Any]", spec)["default"])
     return _SERVER_VAR_PATTERN.sub(lambda m: defaults.get(m.group(1), m.group(0)), url)
 
 
@@ -129,9 +130,12 @@ def _openapi_base_urls(raw: dict[str, Any]) -> list[str]:
         return []
     return _absolute_urls(
         [
-            _resolve_server_url(str(server["url"]), server.get("variables"))
-            for server in servers
-            if isinstance(server, dict) and server.get("url")
+            _resolve_server_url(
+                str(cast("dict[str, Any]", server)["url"]),
+                cast("dict[str, Any]", server).get("variables"),
+            )
+            for server in cast("list[Any]", servers)  # type: ignore[redundant-cast]
+            if isinstance(server, dict) and cast("dict[str, Any]", server).get("url")
         ],
     )
 
@@ -153,9 +157,10 @@ def postman_variables(raw: dict[str, Any]) -> dict[str, str]:
     variables: dict[str, str] = {}
     entries = raw.get("variable")
     if isinstance(entries, list):
-        for entry in entries:
-            if isinstance(entry, dict) and entry.get("key") is not None:
-                variables[str(entry["key"])] = str(entry.get("value", ""))
+        for entry in cast("list[Any]", entries):  # type: ignore[redundant-cast]
+            if isinstance(entry, dict) and cast("dict[str, Any]", entry).get("key") is not None:
+                item = cast("dict[str, Any]", entry)
+                variables[str(item["key"])] = str(item.get("value", ""))
     return variables
 
 
@@ -169,10 +174,15 @@ def _postman_request_url(url: Any, variables: dict[str, str]) -> str:
     if isinstance(url, str):
         raw = url
     elif isinstance(url, dict):
+        url = cast("dict[str, Any]", url)
         raw = str(url.get("raw", ""))
         if not raw:
             host = url.get("host")
-            raw = ".".join(str(h) for h in host) if isinstance(host, list) else str(host or "")
+            raw = (
+                ".".join(str(h) for h in cast("list[Any]", host))  # type: ignore[redundant-cast]
+                if isinstance(host, list)
+                else str(host or "")
+            )
     else:
         return ""
     return _resolve_postman_vars(raw, variables)
@@ -186,15 +196,17 @@ def _walk_postman_hosts(
 ) -> None:
     if depth > _MAX_POSTMAN_DEPTH or not isinstance(items, list):
         return
-    for node in items:
-        if not isinstance(node, dict):
+    for raw_node in cast("list[Any]", items):  # type: ignore[redundant-cast]
+        if not isinstance(raw_node, dict):
             continue
+        node = cast("dict[str, Any]", raw_node)
         if isinstance(node.get("item"), list):
             _walk_postman_hosts(node["item"], variables, hosts, depth + 1)
             continue
         request = node.get("request")
         if not isinstance(request, dict):
             continue
+        request = cast("dict[str, Any]", request)
         url = _postman_request_url(request.get("url"), variables)
         split = urlsplit(url)
         if split.scheme and split.netloc:
@@ -269,7 +281,7 @@ def _postman_api_json(url: str, api_key: str, label: str) -> dict[str, Any]:
         raise SpecParseError(f"Postman API returned non-JSON for {label}") from exc
     if not isinstance(payload, dict):
         raise SpecParseError(f"Unexpected Postman API response shape for {label}")
-    return payload
+    return cast("dict[str, Any]", payload)
 
 
 def fetch_postman_collection(collection_uid: str, api_key: str) -> dict[str, Any]:
@@ -287,7 +299,7 @@ def fetch_postman_collection(collection_uid: str, api_key: str) -> dict[str, Any
     collection = payload.get("collection", payload)
     if not isinstance(collection, dict) or not collection:
         raise SpecParseError(f"Postman collection {collection_uid} came back empty")
-    return collection
+    return cast("dict[str, Any]", collection)
 
 
 def fetch_postman_environment(environment_uid: str, api_key: str) -> dict[str, str]:
@@ -302,11 +314,17 @@ def fetch_postman_environment(environment_uid: str, api_key: str) -> dict[str, s
         f"environment {environment_uid}",
     )
     environment = payload.get("environment", payload)
-    values = environment.get("values") if isinstance(environment, dict) else None
+    values = (
+        cast("dict[str, Any]", environment).get("values") if isinstance(environment, dict) else None
+    )
     if not isinstance(values, list):
         return {}
     return {
-        str(value["key"]): str(value.get("value", ""))
-        for value in values
-        if isinstance(value, dict) and value.get("key") and value.get("enabled", True)
+        str(cast("dict[str, Any]", value)["key"]): str(
+            cast("dict[str, Any]", value).get("value", "")
+        )
+        for value in cast("list[Any]", values)  # type: ignore[redundant-cast]
+        if isinstance(value, dict)
+        and cast("dict[str, Any]", value).get("key")
+        and cast("dict[str, Any]", value).get("enabled", True)
     }

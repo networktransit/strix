@@ -11,7 +11,7 @@ import shutil
 import sys
 from copy import deepcopy
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO, cast
 
 from strix.config import load_settings, persist_current
 from strix.core.agents import AgentCoordinator
@@ -56,7 +56,7 @@ _GO_RUN_HANDSHAKE_TIMEOUT = 300.0
 
 def _revision_count(report: dict[str, Any]) -> int:
     history = report.get("update_history")
-    return len(history) if isinstance(history, list) else 0
+    return len(cast("list[Any]", history)) if isinstance(history, list) else 0  # type: ignore[redundant-cast]
 
 
 def _effort_fraction(model: str | None, metadata: dict[str, Any]) -> str:
@@ -201,9 +201,9 @@ class GoTuiRuntime:
         candidate.scope_mode = self.controller.scope_mode
         candidate.diff_base = self.controller.diff_base
         existing_targets = [
-            str(target["original"])
-            for target in candidate.targets_info
-            if isinstance(target, dict) and target.get("original")
+            str(cast("dict[str, Any]", target)["original"])
+            for target in cast("list[Any]", candidate.targets_info)
+            if isinstance(target, dict) and cast("dict[str, Any]", target).get("original")
         ]
         targets_changed = self.controller.targets != existing_targets
         persist_current()
@@ -410,7 +410,7 @@ class GoTuiRuntime:
             usage = dict(self.report_state.get_total_llm_usage())
             vulnerabilities = [
                 (report.get("id", index), _revision_count(report))
-                if isinstance(report, dict)
+                if isinstance(report, dict)  # pyright: ignore[reportUnnecessaryIsInstance]
                 else index
                 for index, report in enumerate(self.report_state.vulnerability_reports)
             ]

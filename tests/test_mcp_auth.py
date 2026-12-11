@@ -13,6 +13,7 @@ from mcp.types import CallToolResult, TextContent, Tool
 from strix.tools.mcp import BearerAuth, McpConnectionConfig, McpConnectionRequest, McpRegistry
 from strix.tools.mcp import client as mcp_client
 from strix.tools.mcp import session as mcp_session
+from strix.tools.mcp import transport as mcp_transport
 from strix.tools.mcp.auth import RefreshingBearerAuth
 
 
@@ -139,7 +140,7 @@ async def test_registry_passes_refresher_to_session(monkeypatch: pytest.MonkeyPa
         captured.append(auth)
         return mcp_client.BuiltMcpServer(server, None)
 
-    monkeypatch.setattr(mcp_client, "_build_server", build)
+    monkeypatch.setattr(mcp_transport, "build_server", build)
     session = await entry.ensure_connected()
     assert entry.refresh_token is refresh
     assert captured == [session._bearer_auth]
@@ -194,7 +195,7 @@ async def test_eager_attachment_preserves_bearer_refresh(
         server.call_tool = call_tool
         return mcp_client.BuiltMcpServer(server, built.recorder)
 
-    monkeypatch.setattr(mcp_client, "_build_server", build)
+    monkeypatch.setattr(mcp_transport, "build_server", build)
     registry = McpRegistry()
     try:
         connections = await mcp_client.attach_mcp_requests(

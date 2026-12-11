@@ -528,3 +528,41 @@ async def test_tool_call_timings_land_in_run_record() -> None:
     assert entry["agent_id"] == "agent-1"
     assert entry["tool"] == "terminal_execute"
     assert entry["duration_ms"] >= 0
+
+
+@pytest.mark.parametrize(
+    "model, provider",
+    [("github_copilot/claude-sonnet-4.6", None), ("claude-sonnet-4.6", "github_copilot")],
+)
+def test_copilot_cost_estimation_does_not_start_authentication(
+    model: str, provider: str | None
+) -> None:
+    report_state = MagicMock()
+    response = {"usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
+    with (
+        patch("strix.report.state.get_global_report_state", return_value=report_state),
+        patch("litellm.completion_cost") as estimate,
+    ):
+        litellm_cost_callback(
+            {
+                "response_cost": None,
+                "model": model,
+                "litellm_params": {"custom_llm_provider": provider},
+            },
+            response,
+        )
+    estimate.assert_not_called()
+    report_state.record_observed_llm_cost.assert_not_called()
+
+
+def test_cost_estimation_does_not_authenticate_for_resolved_copilot_model() -> None:
+    report_state = MagicMock()
+    response = {"usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
+    with (
+        patch("strix.report.state.get_global_report_state", return_value=report_state),
+        patch("strix.report.state.resolve_litellm_model", return_value="github_copilot/model"),
+        patch("litellm.completion_cost") as estimate,
+    ):
+        litellm_cost_callback({"response_cost": None, "model": "other/model"}, response)
+    estimate.assert_not_called()
+    report_state.record_observed_llm_cost.assert_not_called()

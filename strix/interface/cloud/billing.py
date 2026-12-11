@@ -501,7 +501,7 @@ def _spend_request_records(stdout: str) -> list[dict[str, Any]]:
     """Parse spend-request records from JSON or JSON-lines wallet output."""
     records: list[dict[str, Any]] = []
     for candidate in _embedded_json_documents((stdout or "").strip()):
-        items = candidate if isinstance(candidate, list) else [candidate]
+        items = cast("list[Any]", candidate) if isinstance(candidate, list) else [candidate]  # type: ignore[redundant-cast]
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -613,8 +613,8 @@ def _link_wallet_authenticated(npx: str) -> bool:
     except (TypeError, ValueError):
         return False
     if isinstance(payload, list):
-        payload = payload[0] if payload else None
-    return bool(isinstance(payload, dict) and payload.get("authenticated"))
+        payload = cast("list[Any]", payload)[0] if payload else None  # type: ignore[redundant-cast]
+    return bool(isinstance(payload, dict) and cast("dict[str, Any]", payload).get("authenticated"))
 
 
 def _prepare_link_wallet(console: Console, npx: str, *, as_json: bool) -> str | None:

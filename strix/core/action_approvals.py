@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, cast
 from agents.model_settings import ModelSettings
 from agents.models.interface import ModelTracing
 from agents.retry import ModelRetryAdviceRequest
-from agents.run_internal.model_retry import _evaluate_retry
+from agents.run_internal.model_retry import _evaluate_retry  # pyright: ignore[reportPrivateUsage]
 from agents.tool import FunctionTool, invoke_function_tool
 from litellm.exceptions import BadRequestError
 from openai.types.responses import ResponseOutputMessage

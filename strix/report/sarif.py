@@ -596,9 +596,10 @@ def _build_fixes(report: dict[str, Any]) -> list[dict[str, Any]] | None:
         return None
 
     artifact_changes: list[dict[str, Any]] = []
-    for location in raw_locations:
-        if not isinstance(location, dict):
+    for raw_location in cast("list[Any]", raw_locations):  # type: ignore[redundant-cast]
+        if not isinstance(raw_location, dict):
             continue
+        location = cast("dict[str, Any]", raw_location)
         file_path = _string_value(location.get("file"))
         fix_before = _string_value(location.get("fix_before"))
         fix_after = _string_value(location.get("fix_after"))
@@ -717,9 +718,10 @@ def _append_coverage(
     entries = coverage.get("entries")
     if not isinstance(entries, list):
         return
-    for entry in entries:
-        if not isinstance(entry, dict):
+    for raw_entry in cast("list[Any]", entries):  # type: ignore[redundant-cast]
+        if not isinstance(raw_entry, dict):
             continue
+        entry = cast("dict[str, Any]", raw_entry)
         kind = _OUTCOME_TO_KIND.get(str(entry.get("outcome", "")))
         if kind is None:
             continue
@@ -735,9 +737,9 @@ def _append_coverage(
 def _coverage_invocation(coverage: dict[str, Any]) -> dict[str, Any]:
     """``executionSuccessful: false`` stops a truncated run reading as a clean one."""
     completeness = coverage.get("completeness")
-    completeness = completeness if isinstance(completeness, dict) else {}
+    completeness = cast("dict[str, Any]", completeness) if isinstance(completeness, dict) else {}
     caveats = completeness.get("caveats")
-    caveats = caveats if isinstance(caveats, list) else []
+    caveats = cast("list[Any]", caveats) if isinstance(caveats, list) else []  # type: ignore[redundant-cast]
 
     invocation: dict[str, Any] = {"executionSuccessful": bool(completeness.get("complete", True))}
     if caveats:
@@ -804,10 +806,11 @@ def _build_physical_locations(raw_locations: Any) -> tuple[list[dict[str, Any]],
 
     locations: list[dict[str, Any]] = []
     dropped_location_count = 0
-    for location in raw_locations:
-        if not isinstance(location, dict):
+    for raw_location in cast("list[Any]", raw_locations):  # type: ignore[redundant-cast]
+        if not isinstance(raw_location, dict):
             dropped_location_count += 1
             continue
+        location = cast("dict[str, Any]", raw_location)
 
         file_path = _string_value(location.get("file"))
         start_line = location.get("start_line")
@@ -988,8 +991,11 @@ def _primary_fingerprint(
     uri = ""
     start_line: int | None = None
     if primary_physical:
-        uri = (primary_physical.get("artifactLocation") or {}).get("uri", "") or ""
-        region = primary_physical.get("region") or {}
+        uri = (
+            cast("dict[str, Any]", primary_physical.get("artifactLocation") or {}).get("uri", "")
+            or ""
+        )
+        region = cast("dict[str, Any]", primary_physical.get("region") or {})
         sl = region.get("startLine")
         if isinstance(sl, int) and sl >= 1:
             start_line = sl

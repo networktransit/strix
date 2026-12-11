@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from pygments.lexers import PythonLexer, get_lexer_by_name, guess_lexer
+from pygments import lexers
 from pygments.lexers.special import TextLexer
 from pygments.util import ClassNotFound
 
@@ -20,6 +20,8 @@ from strix.core.paths import run_record_path
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from pygments.lexer import Lexer
 
 logger = logging.getLogger(__name__)
@@ -91,16 +93,16 @@ def resolve_lexer(language: str | None, code: str) -> Lexer:
     """
     if language:
         try:
-            return get_lexer_by_name(language)
+            return cast("Callable[[str], Lexer]", cast("Any", lexers).get_lexer_by_name)(language)
         except ClassNotFound:
             pass
     try:
-        lexer = guess_lexer(code)
+        lexer = cast("Callable[[str], Lexer]", cast("Any", lexers).guess_lexer)(code)
     except ClassNotFound:
-        return cast("Lexer", PythonLexer())
+        return cast("Callable[[], Lexer]", cast("Any", lexers).PythonLexer)()
     # ``guess_lexer`` returns the plain-text lexer when it can't detect anything.
     if isinstance(lexer, TextLexer):
-        return cast("Lexer", PythonLexer())
+        return cast("Callable[[], Lexer]", cast("Any", lexers).PythonLexer)()
     return lexer
 
 
@@ -108,7 +110,7 @@ def guess_language_name(code: str) -> str:
     """Return a markdown fence tag for ``code``, defaulting to ``python`` when
     auto-detection is inconclusive."""
     try:
-        lexer = guess_lexer(code)
+        lexer = cast("Callable[[str], Lexer]", cast("Any", lexers).guess_lexer)(code)
     except ClassNotFound:
         return "python"
     if isinstance(lexer, TextLexer) or not lexer.aliases:
@@ -126,7 +128,7 @@ def read_run_record(run_dir: Path) -> dict[str, Any]:
         raise RuntimeError(f"run.json at {path} is unreadable: {exc}") from exc
     if not isinstance(data, dict):
         raise TypeError(f"run.json at {path} is not an object")
-    return data
+    return cast("dict[str, Any]", data)
 
 
 def write_run_record(run_dir: Path, run_record: dict[str, Any]) -> None:
@@ -228,7 +230,7 @@ def render_vulnerability_md(report: dict[str, Any]) -> str:  # noqa: PLR0912, PL
         f"**Found:** {report.get('timestamp', 'unknown')}",
     ]
 
-    dep_meta = report.get("dependency_metadata") or {}
+    dep_meta = cast("dict[str, Any]", report.get("dependency_metadata") or {})
     metadata: list[tuple[str, Any]] = [
         ("Target", report.get("target")),
         ("Package", dep_meta.get("package_name")),
@@ -366,7 +368,9 @@ def render_update_history(history: Any) -> list[str]:
     if not isinstance(history, list):
         return []
     entries: list[dict[str, Any]] = [
-        cast("dict[str, Any]", e) for e in history if isinstance(e, dict)
+        cast("dict[str, Any]", e)
+        for e in cast("list[Any]", history)  # type: ignore[redundant-cast]
+        if isinstance(e, dict)
     ]
     if not entries:
         return []
@@ -375,13 +379,13 @@ def render_update_history(history: Any) -> list[str]:
     for entry in entries:
         author = str(entry.get("agent_name") or entry.get("agent_id") or "an agent")
         raw_fields = entry.get("fields")
-        fields: list[Any] = raw_fields if isinstance(raw_fields, list) else []
+        fields = cast("list[Any]", raw_fields) if isinstance(raw_fields, list) else []  # type: ignore[redundant-cast]
         changed = ", ".join(str(field) for field in fields)
         timestamp = str(entry.get("timestamp") or "unknown")
         lines.append(f"**{timestamp}** — {author} updated: {changed}")
         raw_dropped = entry.get("dropped_fields")
         if isinstance(raw_dropped, list) and raw_dropped:
-            dropped = ", ".join(str(field) for field in raw_dropped)
+            dropped = ", ".join(str(field) for field in cast("list[Any]", raw_dropped))  # type: ignore[redundant-cast]
             lines.append(f"  Dropped as superseded: {dropped}")
         for key, label in (
             ("previous_severity", "severity"),

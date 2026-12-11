@@ -25,6 +25,7 @@ from strix.core.agents import AgentCoordinator
 from strix.runtime import session_manager
 from strix.tools.mcp import McpConnectionConfig, McpConnectionRequest
 from strix.tools.mcp import client as mcp_client
+from strix.tools.mcp import transport as mcp_transport
 
 
 _test_mcp_client = importlib.import_module("tests.test_mcp_client")
@@ -41,6 +42,7 @@ def _settings() -> Any:
         action_approvals=ActionApprovalSettings(),
         llm=types.SimpleNamespace(
             model="openai/gpt-4o",
+            api_base=None,
             effort_models=[],
             reasoning_effort="high",
             force_required_tool_choice=False,
@@ -50,7 +52,7 @@ def _settings() -> Any:
             extra_headers=None,
             extra_body=None,
         ),
-        runtime=types.SimpleNamespace(max_context_images=3),
+        runtime=types.SimpleNamespace(max_context_images=3, max_active_agents=6),
         telemetry=types.SimpleNamespace(run_record_timings=False),
     )
 
@@ -81,8 +83,8 @@ def _wire_runner(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.setattr(runner, "make_child_factory", lambda **_k: lambda **_kk: object())
     monkeypatch.setattr(runner, "open_agent_session", lambda _root_id, _db: object())
     monkeypatch.setattr(
-        mcp_client,
-        "_build_server",
+        mcp_transport,
+        "build_server",
         lambda config: _built_server(FakeMCPServer(config.name, [])),
     )
 
@@ -180,8 +182,8 @@ async def test_roster_is_persisted_even_without_a_status_sink(
         lambda: [McpConnectionConfig(name="local_fs", transport="stdio", command="npx")],
     )
     monkeypatch.setattr(
-        mcp_client,
-        "_build_server",
+        mcp_transport,
+        "build_server",
         lambda _config: _built_server(FakeMCPServer("local_fs", [])),
     )
 
@@ -231,8 +233,8 @@ async def test_warmup_listing_failure_does_not_interrupt_scan(
     server.list_tools = _failing_list_tools
 
     monkeypatch.setattr(
-        mcp_client,
-        "_build_server",
+        mcp_transport,
+        "build_server",
         lambda _config: _built_server(server),
     )
     root_builds: list[dict[str, Any]] = []
@@ -260,7 +262,7 @@ async def test_warmed_tool_counts_reach_root_and_child_agent_builds(
 ) -> None:
     _wire_runner(monkeypatch, tmp_path)
     server = FakeMCPServer("db", [_mcp_tool(f"tool_{index}") for index in range(3)])
-    monkeypatch.setattr(mcp_client, "_build_server", lambda _config: _built_server(server))
+    monkeypatch.setattr(mcp_transport, "build_server", lambda _config: _built_server(server))
 
     root_builds: list[dict[str, Any]] = []
 

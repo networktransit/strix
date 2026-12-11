@@ -14,7 +14,7 @@ valid while the model still sees what it sent.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
 
 from openai.types.responses import ResponseFunctionToolCall
 
@@ -78,6 +78,7 @@ def repair_history_arguments(items: list[Any]) -> tuple[list[Any], bool]:
 
     for item in items:
         if isinstance(item, dict):
+            item = cast("dict[str, Any]", item)
             if item.get("type") == "function_call":
                 repaired = repair_arguments(item.get("arguments"))
                 if repaired is not None:

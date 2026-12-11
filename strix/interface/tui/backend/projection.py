@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, cast
 
 
 SCAN_MODES = ("quick", "standard", "deep")
@@ -50,7 +50,7 @@ def terminal_projection(  # noqa: PLR0911
     if depth >= 8:
         return "[nested value omitted from terminal projection]"
     if isinstance(value, dict):
-        items = list(value.items())
+        items = list(cast("dict[Any, Any]", value).items())  # type: ignore[redundant-cast]
         projected = {
             sanitize_terminal_text(str(key)): terminal_projection(
                 item,
@@ -66,6 +66,7 @@ def terminal_projection(  # noqa: PLR0911
             )
         return projected
     if isinstance(value, list | tuple):
+        sequence = cast("list[Any] | tuple[Any, ...]", value)  # type: ignore[redundant-cast]
         projected_items = [
             terminal_projection(
                 item,
@@ -73,11 +74,11 @@ def terminal_projection(  # noqa: PLR0911
                 max_items=max_items,
                 depth=depth + 1,
             )
-            for item in value[:max_items]
+            for item in sequence[:max_items]
         ]
-        if len(value) > max_items:
+        if len(sequence) > max_items:
             projected_items.append(
-                f"[{len(value) - max_items} items omitted from terminal projection]"
+                f"[{len(sequence) - max_items} items omitted from terminal projection]"
             )
         return projected_items
     return terminal_projection(
@@ -95,13 +96,13 @@ def collection_item_projection(item: dict[str, Any]) -> dict[str, Any]:
     projected = terminal_projection(item)
     assert isinstance(projected, dict)
     if len(json.dumps(projected, default=str, separators=(",", ":")).encode()) <= item_budget:
-        return projected
+        return cast("dict[str, Any]", projected)
 
     projected = terminal_projection(item, max_string=8 * 1024, max_items=40)
     assert isinstance(projected, dict)
     projected["projection_truncated"] = True
     if len(json.dumps(projected, default=str, separators=(",", ":")).encode()) <= item_budget:
-        return projected
+        return cast("dict[str, Any]", projected)
 
     # Preserve identity and useful summary fields even for pathological nested
     # tool output or finding evidence.

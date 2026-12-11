@@ -9,7 +9,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from agents import RunContextWrapper, function_tool
 
@@ -56,12 +56,12 @@ def hydrate_todos_from_disk(state_dir: Path) -> None:
         if not isinstance(data, dict):
             return
         loaded = 0
-        for aid, by_id in data.items():
+        for aid, by_id in cast("dict[Any, Any]", data).items():  # type: ignore[redundant-cast]
             if not isinstance(aid, str) or not isinstance(by_id, dict):
                 continue
             cleaned = {
-                str(tid): t
-                for tid, t in by_id.items()
+                str(tid): cast("dict[str, Any]", t)
+                for tid, t in cast("dict[Any, Any]", by_id).items()  # type: ignore[redundant-cast]
                 if isinstance(tid, str) and isinstance(t, dict)
             }
             if cleaned:
@@ -100,8 +100,9 @@ def _persist() -> None:
         logger.exception("todos persist to %s failed", path)
 
 
-def _agent_id_from(ctx: RunContextWrapper) -> str:
-    inner = ctx.context if isinstance(ctx.context, dict) else {}
+def _agent_id_from(ctx: RunContextWrapper[Any]) -> str:
+    context: Any = ctx.context
+    inner = cast("dict[str, Any]", context) if isinstance(context, dict) else {}
     return str(inner.get("agent_id") or "default")
 
 
@@ -143,10 +144,10 @@ def _normalize_todo_ids(raw_ids: Any) -> list[str]:
         except json.JSONDecodeError:
             data = stripped.split(",") if "," in stripped else [stripped]
         if isinstance(data, list):
-            return [str(item).strip() for item in data if str(item).strip()]
+            return [str(item).strip() for item in cast("list[Any]", data) if str(item).strip()]  # type: ignore[redundant-cast]
         return [str(data).strip()]
     if isinstance(raw_ids, list):
-        return [str(item).strip() for item in raw_ids if str(item).strip()]
+        return [str(item).strip() for item in cast("list[Any]", raw_ids) if str(item).strip()]  # type: ignore[redundant-cast]
     return [str(raw_ids).strip()]
 
 
@@ -169,9 +170,10 @@ def _normalize_bulk_updates(raw_updates: Any) -> list[dict[str, Any]]:
         raise TypeError("Updates must be a list of update objects")
 
     normalized: list[dict[str, Any]] = []
-    for item in data:
-        if not isinstance(item, dict):
+    for raw_item in cast("list[Any]", data):  # type: ignore[redundant-cast]
+        if not isinstance(raw_item, dict):
             raise TypeError("Each update must be an object with todo_id")
+        item = cast("dict[str, Any]", raw_item)
         todo_id = item.get("todo_id") or item.get("id")
         if not todo_id:
             raise ValueError("Each update must include 'todo_id'")
@@ -207,14 +209,15 @@ def _normalize_bulk_todos(raw_todos: Any) -> list[dict[str, Any]]:
         raise TypeError("Todos must be provided as a list, dict, or JSON string")
 
     normalized: list[dict[str, Any]] = []
-    for item in data:
-        if isinstance(item, str):
-            title = item.strip()
+    for raw_item in cast("list[Any]", data):  # type: ignore[redundant-cast]
+        if isinstance(raw_item, str):
+            title = raw_item.strip()
             if title:
                 normalized.append({"title": title})
             continue
-        if not isinstance(item, dict):
+        if not isinstance(raw_item, dict):
             raise TypeError("Each todo entry must be a string or object with a title")
+        item = cast("dict[str, Any]", raw_item)
         title = item.get("title", "")
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Each todo entry must include a non-empty 'title'")

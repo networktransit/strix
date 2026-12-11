@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from agents import RunContextWrapper, function_tool
 
 from strix.skills import load_skills, validate_requested_skills
 
 
 @function_tool(timeout=10)
-async def load_skill(ctx: RunContextWrapper, skills: list[str]) -> str:
+async def load_skill(ctx: RunContextWrapper[Any], skills: list[str]) -> str:
     """Return the markdown body of one or more skills as reference material.
 
     Use this when you need exact syntax / workflow / payload guidance
@@ -28,7 +30,8 @@ async def load_skill(ctx: RunContextWrapper, skills: list[str]) -> str:
     err = validate_requested_skills(requested)
     if err:
         return f"load_skill: {err}"
-    context = ctx.context if isinstance(ctx.context, dict) else {}
+    raw_context: Any = ctx.context
+    context = cast("dict[str, Any]", raw_context) if isinstance(raw_context, dict) else {}
     contents = load_skills(
         requested,
         supports_images=context.get("supports_images", True),

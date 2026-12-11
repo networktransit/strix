@@ -23,7 +23,7 @@ class RefreshingBearerAuth(httpx.Auth):
         self._token = token
         self._refresh_token = refresh_token
         self._lock = asyncio.Lock()
-        self._refresh_generation = 0
+        self._refresh_generation: int = 0
 
     def _authorize(self, request: httpx.Request, token: str | None) -> None:
         if token:

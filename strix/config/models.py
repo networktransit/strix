@@ -50,7 +50,7 @@ from strix.llm.provider_errors import ProviderFailure, classify_provider_failure
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Awaitable
 
     from agents.agent_output import AgentOutputSchemaBase
     from agents.handoffs import Handoff
@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     from agents.usage import Usage
     from openai import AsyncOpenAI
     from openai.types.responses.response_prompt_param import ResponsePromptParam
+    from openai.types.shared.reasoning_effort import ReasoningEffort as OpenAIReasoningEffort
 
     from strix.config.settings import ApiType, LlmSettings, ReasoningEffort, Settings
 
@@ -130,7 +131,9 @@ class _CodexResponsesModel(OpenAIResponsesModel):
                     effort = "high"
                 case _:
                     pass
-            overrides = overrides.resolve(ModelSettings(reasoning=Reasoning(effort=effort)))
+            overrides = overrides.resolve(
+                ModelSettings(reasoning=Reasoning(effort=cast("OpenAIReasoningEffort", effort)))
+            )
         return model_settings.resolve(overrides)
 
     async def _fetch_response(self, *args: Any, stream: bool = False, **kwargs: Any) -> Any:
@@ -180,7 +183,7 @@ class _CodexResponsesModel(OpenAIResponsesModel):
         aclose = getattr(events, "aclose", None)
         if callable(aclose):
             with contextlib.suppress(Exception):
-                await aclose()
+                await cast("Awaitable[Any]", aclose())
             return
         close = getattr(events, "close", None)
         if callable(close):
@@ -782,7 +785,7 @@ def resolve_api_type(model_name: str, settings: Settings) -> ApiType:
 def _catalog_supported_endpoints(model_name: str) -> list[str]:
     entry = _catalog_entry(model_name)
     endpoints = entry.get("supported_endpoints") if entry else None
-    return [str(e) for e in endpoints] if isinstance(endpoints, list) else []
+    return [str(e) for e in cast("list[Any]", endpoints)] if isinstance(endpoints, list) else []  # type: ignore[redundant-cast]
 
 
 def resolve_effort_models(main_model: str, settings: Settings) -> list[str]:
@@ -831,10 +834,12 @@ def _mirror_api_key_to_provider_env(model_name: str | None, api_key: str) -> Non
             name = name[len(prefix) :]
             break
     try:
-        report = litellm.validate_environment(model=name.lower())
+        report = cast(
+            "dict[str, Any]", cast("Any", litellm).validate_environment(model=name.lower())
+        )
     except Exception:  # noqa: BLE001
         return
-    for env_key in report.get("missing_keys") or []:
+    for env_key in cast("list[Any]", report.get("missing_keys") or []):
         if env_key.endswith("_API_KEY"):
             os.environ.setdefault(env_key, api_key)
 
@@ -887,7 +892,7 @@ def _install_openrouter_stream_cost_capture() -> None:
             request_log.record_upstream_provider(
                 chunk.get("provider"), _openrouter_error_type(chunk.get("error"))
             )
-            stream = super().chunk_parser(chunk)
+            stream = super().chunk_parser(chunk)  # pyright: ignore[reportUnknownMemberType]
             usage = chunk.get("usage")
             response_id = chunk.get("id") or getattr(stream, "id", None)
             streamed_openrouter_costs.remember(response_id, usage)
@@ -912,11 +917,11 @@ def _install_openrouter_stream_cost_capture() -> None:
                 request_log.record_upstream_provider(
                     error["metadata"].get("provider_name"), _openrouter_error_type(error)
                 )
-            return super().get_error_class(error_message, status_code, headers)
+            return super().get_error_class(error_message, status_code, headers)  # pyright: ignore[reportUnknownMemberType]
 
         def transform_response(self, *args: Any, **kwargs: Any) -> Any:
             # Non-streamed replies (LLM_DISABLE_STREAMING) skip the chunk parser.
-            response = super().transform_response(*args, **kwargs)
+            response = super().transform_response(*args, **kwargs)  # pyright: ignore[reportUnknownMemberType]
             raw_response = kwargs.get("raw_response", args[1] if len(args) > 1 else None)
             with contextlib.suppress(Exception):
                 body = raw_response.json()  # type: ignore[union-attr]
@@ -928,7 +933,7 @@ def _install_openrouter_stream_cost_capture() -> None:
         def transform_request(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
             # Pin each agent's calls to one upstream provider so its prompt cache
             # survives between turns.
-            body = super().transform_request(*args, **kwargs)
+            body = cast("dict[str, Any]", super().transform_request(*args, **kwargs))  # pyright: ignore[reportUnknownMemberType]
             agent_id = request_log.current_call_context().agent_id
             if agent_id and load_settings().llm.openrouter_sticky_sessions:
                 session_id = _OPENROUTER_SESSION_IDS.setdefault(agent_id, str(uuid.uuid4()))
@@ -943,9 +948,9 @@ def _install_openrouter_stream_cost_capture() -> None:
 
 def _openrouter_error_type(error: object) -> object:
     if isinstance(error, dict):
-        metadata = error.get("metadata")
+        metadata = cast("dict[str, Any]", error).get("metadata")
         if isinstance(metadata, dict):
-            return metadata.get("error_type")
+            return cast("dict[str, Any]", metadata).get("error_type")
     return None
 
 
@@ -979,8 +984,8 @@ def attribution_headers(model_name: str | None) -> dict[str, str]:
 def _configure_attribution(model_name: str | None) -> None:
     import litellm
 
-    current: object = litellm.headers
-    existing: dict[str, str] = current if isinstance(current, dict) else {}
+    current: object = litellm.headers  # pyright: ignore[reportUnnecessaryIsInstance]
+    existing: dict[str, str] = current if isinstance(current, dict) else {}  # pyright: ignore[reportUnnecessaryIsInstance]
     remaining = {k: v for k, v in existing.items() if k not in OPENROUTER_ATTRIBUTION_HEADERS}
     litellm.headers = {**remaining, **attribution_headers(model_name)} or None  # type: ignore[assignment]
 
@@ -1005,8 +1010,8 @@ def _configure_extra_headers(llm: LlmSettings) -> None:
 def _merge_litellm_headers(headers: dict[str, str]) -> None:
     import litellm
 
-    current: object = litellm.headers
-    existing: dict[str, str] = current if isinstance(current, dict) else {}
+    current: object = litellm.headers  # pyright: ignore[reportUnnecessaryIsInstance]
+    existing: dict[str, str] = current if isinstance(current, dict) else {}  # pyright: ignore[reportUnnecessaryIsInstance]
     litellm.headers = {**existing, **headers}  # type: ignore[assignment]
 
 
@@ -1037,7 +1042,7 @@ def _register_litellm_cost_callback() -> None:
             continue
         if litellm_cost_callback in bucket:
             continue
-        bucket.append(litellm_cost_callback)
+        cast("list[Any]", bucket).append(litellm_cost_callback)  # type: ignore[redundant-cast]
 
 
 def _configure_litellm_default(name: str, value: str) -> None:
@@ -1106,10 +1111,10 @@ def _catalog_entry(model_name: str) -> dict[str, Any] | None:
     import litellm
 
     name = _bare_openai_name(model_name)
-    entry = litellm.model_cost.get(name)
+    entry = cast("dict[str, Any]", cast("Any", litellm).model_cost).get(name)
     if entry is None and "/" in name:
-        entry = litellm.model_cost.get(name.rsplit("/", 1)[1])
-    return entry if isinstance(entry, dict) else None
+        entry = cast("dict[str, Any]", cast("Any", litellm).model_cost).get(name.rsplit("/", 1)[1])
+    return cast("dict[str, Any]", entry) if isinstance(entry, dict) else None
 
 
 def is_known_openai_bare_model(model_name: str) -> bool:
@@ -1118,7 +1123,7 @@ def is_known_openai_bare_model(model_name: str) -> bool:
     name = model_name.strip().lower()
     if not name or "/" in name:
         return False
-    entry = litellm.model_cost.get(name)
+    entry = cast("dict[str, Any]", cast("Any", litellm).model_cost).get(name)
     return bool(entry and entry.get("litellm_provider") == "openai")
 
 
@@ -1178,7 +1183,7 @@ def bedrock_route_supports_prompt_caching(model_name: str) -> bool:
             with contextlib.suppress(Exception):
                 if checker(cand):
                     return True
-        entry = litellm.model_cost.get(cand)
+        entry = cast("dict[str, Any]", cast("Any", litellm).model_cost).get(cand)
         if entry and entry.get("supports_prompt_caching"):
             return True
     return False

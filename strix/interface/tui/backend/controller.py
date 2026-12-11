@@ -8,7 +8,7 @@ import math
 import webbrowser
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from strix.config import load_settings
 from strix.config.settings import DEFAULT_MAX_TURNS
@@ -65,9 +65,9 @@ class TuiController:
         self._start_in_progress = False
         self.scan_state = "setup" if self.setup_mode else "running"
         self.targets = [
-            str(target["original"])
-            for target in args.targets_info
-            if isinstance(target, dict) and target.get("original")
+            str(cast("dict[str, Any]", target)["original"])
+            for target in cast("list[Any]", args.targets_info)
+            if isinstance(target, dict) and cast("dict[str, Any]", target).get("original")
         ]
         instruction = args.instruction
         self.instruction = instruction.strip() if isinstance(instruction, str) else ""
@@ -148,7 +148,7 @@ class TuiController:
                 "dead": bool(entry.get("dead", False)),
             }
             for entry in roster
-            if isinstance(entry, dict) and entry.get("name")
+            if isinstance(entry, dict) and entry.get("name")  # pyright: ignore[reportUnnecessaryIsInstance]
         ]
         self.notify_changed()
 

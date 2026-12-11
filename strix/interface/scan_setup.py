@@ -13,7 +13,7 @@ import asyncio
 import logging
 import unicodedata
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from strix.config import Settings, codex, load_settings
 from strix.core.paths import run_dir_for
@@ -198,9 +198,10 @@ def build_targets_info(args: argparse.Namespace) -> None:
     callers can surface it via ``parser.error`` (CLI) or a console panel (home
     page).
     """
-    args.targets_info = []
-    targets = list(args.target or [])
-    for target_list_path in args.target_list or []:
+    targets_info: list[dict[str, Any]] = []
+    args.targets_info = targets_info
+    targets = list(cast("list[str]", args.target or []))
+    for target_list_path in cast("list[str]", args.target_list or []):
         targets.extend(read_target_list_file(target_list_path))
 
     for target in targets:
@@ -217,11 +218,11 @@ def build_targets_info(args: argparse.Namespace) -> None:
         if target_type == "api_spec":
             _resolve_api_spec(target, target_dict)
 
-        args.targets_info.append(
+        targets_info.append(
             {"type": target_type, "details": target_dict, "original": display_target}
         )
 
-    args.targets_info = dedupe_local_targets(args.targets_info)
+    args.targets_info = dedupe_local_targets(targets_info)
 
     assign_workspace_subdirs(args.targets_info)
     rewrite_localhost_targets(args.targets_info, HOST_GATEWAY_HOSTNAME)
@@ -318,7 +319,7 @@ def attach_workspace_mount(args: argparse.Namespace) -> None:
 
 def telemetry_start(args: argparse.Namespace) -> None:
     model = load_settings().llm.model
-    kwargs = {
+    kwargs: dict[str, Any] = {
         "model": model,
         "auth_mode": codex.auth_mode(model),
         "scan_mode": args.scan_mode,

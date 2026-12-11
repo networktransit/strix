@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 from strix.config import load_settings
 
@@ -84,6 +84,6 @@ def count_tokens(model: str, text: str) -> int:
     try:
         import litellm
 
-        return int(litellm.token_counter(model=_lookup_key(model), text=text))
+        return int(cast("Any", litellm).token_counter(model=_lookup_key(model), text=text))
     except Exception:  # noqa: BLE001 - tokenizer may be unavailable for some models.
         return len(text.encode("utf-8"))

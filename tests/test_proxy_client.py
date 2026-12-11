@@ -244,6 +244,46 @@ class _FakeGraphQL:
         return {"request": answer}
 
 
+async def test_request_list_accepts_metadata_without_raw_fields() -> None:
+    class GraphQL:
+        async def query(self, document: str, variables: dict[str, Any]) -> dict[str, Any]:
+            assert "query Requests" in document
+            assert variables["includeRequestRaw"] is False
+            assert variables["includeResponseRaw"] is False
+            assert variables["first"] == 50
+            node = {
+                "id": "1",
+                "host": "example.test",
+                "port": 443,
+                "method": "GET",
+                "path": "/",
+                "query": "",
+                "isTls": True,
+                "metadata": {"id": "1", "color": None},
+                "createdAt": 1000,
+                "response": {
+                    "id": "2",
+                    "statusCode": 200,
+                    "roundtripTime": 10,
+                    "length": 5,
+                    "createdAt": 1000,
+                },
+            }
+            return {
+                "requests": {
+                    "edges": [{"cursor": "cursor", "node": node}],
+                    "pageInfo": {"hasNextPage": False, "hasPreviousPage": False},
+                }
+            }
+
+    client = _FakeClient("fixture")
+    client.graphql = GraphQL()
+    result = await caido_api.list_requests_with_client(cast("Any", client), first=100)
+    assert result.edges[0].node.request.id == "1"
+    assert result.edges[0].node.request.raw is None
+    assert result.edges[0].node.response.raw is None
+
+
 async def test_existing_request_ids_select_only_the_id() -> None:
     client = _FakeClient("host")
     graphql = _FakeGraphQL({"1042": [{"id": "1042"}], "1088": [None]})

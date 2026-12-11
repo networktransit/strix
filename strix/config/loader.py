@@ -7,7 +7,7 @@ import logging
 import os
 from pathlib import Path
 from types import UnionType
-from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Any, Union, cast, get_args, get_origin
 
 from pydantic import AliasChoices, BaseModel
 
@@ -188,7 +188,7 @@ def _read_env_block(path: Path) -> dict[str, Any]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return {}
-    env_block = data.get("env", {}) if isinstance(data, dict) else {}
+    env_block: Any = cast("dict[str, Any]", data).get("env", {}) if isinstance(data, dict) else {}
     if not isinstance(env_block, dict):
         return {}
-    return {str(k).upper(): v for k, v in env_block.items()}
+    return {str(k).upper(): v for k, v in cast("dict[Any, Any]", env_block).items()}  # type: ignore[redundant-cast]

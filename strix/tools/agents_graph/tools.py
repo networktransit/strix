@@ -8,7 +8,7 @@ import logging
 import uuid
 from collections import Counter
 from datetime import UTC, datetime
-from typing import Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 from agents import RunContextWrapper, function_tool
 
@@ -19,11 +19,16 @@ from strix.report.state import get_global_report_state
 from strix.skills import validate_requested_skills
 
 
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+
 logger = logging.getLogger(__name__)
 
 
-def _ctx(ctx: RunContextWrapper) -> dict[str, Any]:
-    return ctx.context if isinstance(ctx.context, dict) else {}
+def _ctx(ctx: RunContextWrapper[Any]) -> dict[str, Any]:
+    context: Any = ctx.context
+    return cast("dict[str, Any]", context) if isinstance(context, dict) else {}
 
 
 def _filed_reports_by(agent_id: str) -> list[dict[str, Any]]:
@@ -274,6 +279,7 @@ def _session_items_payload(items: list[Any]) -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for item in items:
         if isinstance(item, dict):
+            item = cast("dict[str, Any]", item)
             role = item.get("role")
             content = item.get("content")
             payload.append({"role": role, "content": content})
@@ -377,7 +383,7 @@ async def wait_for_agents(  # noqa: PLR0911
         )
     inner[_WAITED_TURN_KEY] = turn
 
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         stopped = coordinator.statuses.get(me) == "stopped"
     if stopped:
         return json.dumps(
@@ -461,7 +467,7 @@ async def wait_for_agents(  # noqa: PLR0911
             default=str,
         )
 
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         stopped = coordinator.statuses.get(me) == "stopped"
     if stopped:
         return json.dumps(
@@ -584,7 +590,7 @@ async def create_agent(
 
     parent_history = list(ctx.turn_input) if inherit_context and ctx.turn_input else []
     try:
-        result = await spawner(
+        result = await cast("Callable[..., Awaitable[dict[str, Any]]]", spawner)(
             parent_ctx=inner,
             name=name,
             task=task,
@@ -704,8 +710,8 @@ async def agent_finish(
 
     parent_notified = False
     if report_to_parent and await coordinator.claim_parent_notice(me):
-        async with coordinator._lock:
-            agent_name = coordinator.names.get(me, me)
+        async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
+            agent_name = coordinator.names.get(me, cast("str", me))
         report = _render_completion_report(
             agent_name=agent_name,
             agent_id=me,
@@ -841,7 +847,7 @@ async def stop_agent(
         stopped = [target_agent_id]
 
     # The stopper knows what it just did; anyone else waiting on those agents does not.
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         orphaned = [aid for aid in stopped if coordinator.parent_of.get(aid) not in (None, me)]
     for aid in orphaned:
         await notify_parent_on_terminal(coordinator, aid, "stopped")

@@ -45,7 +45,13 @@ def _usage(input_tokens: int, output_tokens: int = 0, cached_tokens: int = 0) ->
     return usage
 
 
-def test_resolves_common_bare_model_names() -> None:
+def test_resolves_common_bare_model_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Provider catalog prices change independently of the resolver contract.
+    catalog = dict(litellm.model_cost)
+    catalog = {key: value for key, value in catalog.items() if not key.endswith("/grok-4.5")}
+    catalog["xai/grok-4.5"] = {"input_cost_per_token": 1, "output_cost_per_token": 2}
+    catalog["example/grok-4.5"] = {"input_cost_per_token": 1, "output_cost_per_token": 2}
+    monkeypatch.setattr(litellm, "model_cost", catalog)
     resolve_litellm_model.cache_clear()
     assert resolve_litellm_model("deepseek-v4-flash") == "deepseek/deepseek-v4-flash"
     assert resolve_litellm_model("openai/deepseek-v4-flash") == "deepseek/deepseek-v4-flash"
