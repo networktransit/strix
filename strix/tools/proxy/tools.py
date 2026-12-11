@@ -272,8 +272,10 @@ async def list_requests(
     For sitemap-style tree traversal, drill into a host with
     ``req.host.eq:"example.com"`` then narrow with ``req.path.cont:"/api/"``.
 
-    Pagination is cursor-based. Pass the ``end_cursor`` from the
-    ``page_info`` of one call as ``after`` to the next.
+    Pagination is cursor-based. A page is limited to 50 entries; pass the
+    ``end_cursor`` from the ``page_info`` of one call as ``after`` to the next.
+    Raw request and response bodies are not included in this summary; use
+    ``view_request`` to fetch a selected exchange's full details.
 
     Args:
         httpql_filter: Caido HTTPQL query (optional).
