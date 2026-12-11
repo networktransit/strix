@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from strix.interface.tui import approval_history
+from strix.telemetry import posthog, scarf
 
 
 @pytest.fixture(autouse=True)
@@ -63,3 +64,10 @@ def _isolate_approval_history(
     monkeypatch.setattr(
         approval_history, "HISTORY_DIR", tmp_path_factory.mktemp("approval-history")
     )
+
+
+@pytest.fixture(autouse=True)
+def _disable_live_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep synthetic test events out of production telemetry endpoints."""
+    monkeypatch.setattr(posthog, "_send", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(scarf, "_send", lambda *_args, **_kwargs: False)
