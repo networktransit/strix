@@ -285,6 +285,61 @@ async def test_existing_request_ids_retry_once_before_giving_up() -> None:
     ]
 
 
+async def test_list_requests_retries_timeout_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = _FakeClient("host")
+    calls = 0
+    sleeps: list[float] = []
+
+    async def list_requests_with_client(_client: Any, **_kwargs: Any) -> str:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("deadline exceeded")
+        return "captured requests"
+
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(caido_api, "list_requests_with_client", list_requests_with_client)
+    monkeypatch.setattr(tools.asyncio, "sleep", sleep)
+
+    assert await tools._list_requests_with_retry(cast("Any", client)) == "captured requests"
+    assert calls == 2
+    assert sleeps == [1]
+
+
+async def test_list_requests_does_not_retry_invalid_filter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _FakeClient("host")
+    calls = 0
+
+    async def list_requests_with_client(_client: Any, **_kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        raise ValueError("Invalid HTTPQL query")
+
+    monkeypatch.setattr(caido_api, "list_requests_with_client", list_requests_with_client)
+
+    with pytest.raises(ValueError, match="Invalid HTTPQL"):
+        await tools._list_requests_with_retry(cast("Any", client))
+    assert calls == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(None, 45_000), ("20000", 20_000), ("1", 10_000), ("100000", 50_000), ("invalid", 45_000)],
+)
+def test_caido_timeout_is_bounded(
+    monkeypatch: pytest.MonkeyPatch, raw: str | None, expected: int
+) -> None:
+    if raw is None:
+        monkeypatch.delenv("STRIX_CAIDO_TIMEOUT_MS", raising=False)
+    else:
+        monkeypatch.setenv("STRIX_CAIDO_TIMEOUT_MS", raw)
+    assert caido_api.caido_timeout_ms() == expected
+
+
 def test_err_logs_caido_errors_as_warnings(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level("WARNING", logger="strix.tools.proxy.tools"):
         tools._err("list_requests", OperationUserError(""))
