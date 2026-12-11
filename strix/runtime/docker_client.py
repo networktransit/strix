@@ -210,8 +210,8 @@ def _apply_ephemeral_sandbox(create_kwargs: dict[str, Any]) -> None:
         entrypoint=["/bin/bash", "-c"],
         command=[_EPHEMERAL_BOOTSTRAP],
         tmpfs={
-            "/tmp": f"{options},size=512m",  # nosec B108  # noqa: S108 - tmpfs mount
-            "/workspace": f"{options},size=512m",
+            "/tmp": f"{options},size=512m,exec",  # nosec B108  # noqa: S108 - tmpfs mount
+            "/workspace": f"{options},size=512m,exec",
             "/home/pentester/.local/share/caido": f"{options},size=512m",
             "/home/pentester/.pki": f"{options},size=16m",
             "/home/pentester/.agent-browser": f"{options},size=256m",

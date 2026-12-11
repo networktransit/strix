@@ -23,6 +23,8 @@ def test_private_runtime_uses_read_only_and_temporary_storage(
     assert options["read_only"] is True
     assert options["entrypoint"] == ["/bin/bash", "-c"]
     assert options["log_config"]["Type"] == "none"
+    # The SDK executes its workspace helper from /tmp.
+    assert "exec" in options["tmpfs"]["/tmp"].split(",")  # noqa: S108
     for path in (
         "/workspace",
         "/tmp",  # noqa: S108 - checking an isolated tmpfs mount
