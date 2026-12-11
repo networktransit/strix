@@ -93,11 +93,17 @@ async def bootstrap_caido(
     from caido_sdk_client import Client, TokenAuthOptions
     from caido_sdk_client.types import CreateProjectOptions
 
+    from strix.tools.proxy.caido_api import caido_timeout_ms
+
     logger.info("Bootstrapping Caido client (host=%s, container=%s)", host_url, container_url)
 
     access_token = await _login_as_guest(session, container_url=container_url)
 
-    client = Client(host_url, auth=TokenAuthOptions(token=access_token))
+    client = Client(
+        host_url,
+        auth=TokenAuthOptions(token=access_token),
+        timeout_ms=caido_timeout_ms(),
+    )
     try:
         # connect() is inside the guard as well: a cancellation there (scan
         # teardown while the bootstrap is still in flight) would otherwise

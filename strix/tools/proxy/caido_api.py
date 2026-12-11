@@ -39,6 +39,9 @@ SitemapDepth = Literal["DIRECT", "ALL"]
 _SITEMAP_PAGE_SIZE = 30
 
 _DEFAULT_CAIDO_URL = "http://127.0.0.1:48080"
+_DEFAULT_CAIDO_TIMEOUT_MS = 45_000
+_MIN_CAIDO_TIMEOUT_MS = 10_000
+_MAX_CAIDO_TIMEOUT_MS = 50_000
 _CLIENT_CACHE: dict[str, Client] = {}
 _CLIENT_LOCK = asyncio.Lock()
 _REQ_FIELD_MAP: dict[SortBy, tuple[str, str]] = {
@@ -55,6 +58,16 @@ _REQ_FIELD_MAP: dict[SortBy, tuple[str, str]] = {
 
 def caido_url() -> str:
     return os.environ.get("STRIX_CAIDO_URL", _DEFAULT_CAIDO_URL).rstrip("/")
+
+
+def caido_timeout_ms() -> int:
+    """Return the bounded GraphQL timeout used for Caido SDK clients."""
+    raw_timeout = os.environ.get("STRIX_CAIDO_TIMEOUT_MS")
+    try:
+        timeout_ms = int(raw_timeout) if raw_timeout is not None else _DEFAULT_CAIDO_TIMEOUT_MS
+    except ValueError:
+        timeout_ms = _DEFAULT_CAIDO_TIMEOUT_MS
+    return max(_MIN_CAIDO_TIMEOUT_MS, min(timeout_ms, _MAX_CAIDO_TIMEOUT_MS))
 
 
 def _graphql_url() -> str:
@@ -84,7 +97,11 @@ async def _new_client() -> Client:
     from caido_sdk_client import Client, TokenAuthOptions
 
     token = await asyncio.to_thread(_login_as_guest)
-    client = Client(caido_url(), auth=TokenAuthOptions(token=token))
+    client = Client(
+        caido_url(),
+        auth=TokenAuthOptions(token=token),
+        timeout_ms=caido_timeout_ms(),
+    )
     await client.connect()
     return client
 

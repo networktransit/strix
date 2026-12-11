@@ -169,6 +169,43 @@ def _err(name: str, exc: Exception) -> str:
     )
 
 
+def _is_timeout_error(exc: BaseException) -> bool:
+    """Recognize SDK and wrapped deadline errors without retrying bad queries."""
+    seen: set[int] = set()
+    pending: list[BaseException] = [exc]
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, TimeoutError):
+            return True
+        message = str(current).lower()
+        if "deadline exceeded" in message or "timed out" in message or "timeout" in message:
+            return True
+        for attr in ("source", "__cause__", "__context__"):
+            nested = getattr(current, attr, None)
+            if isinstance(nested, BaseException):
+                pending.append(nested)
+    return False
+
+
+async def _list_requests_with_retry(client: Client, **kwargs: Any) -> Any:
+    """Retry one transient Caido request-list timeout, not query errors."""
+    for attempt in range(2):
+        try:
+            return await _call(
+                client,
+                lambda current: caido_api.list_requests_with_client(current, **kwargs),
+            )
+        except Exception as exc:
+            if attempt or not _is_timeout_error(exc):
+                raise
+            logger.warning("Caido list_requests timed out; retrying once")
+            await asyncio.sleep(1)
+    raise AssertionError("unreachable")
+
+
 @function_tool(timeout=120)
 async def list_requests(
     ctx: RunContextWrapper,
@@ -257,17 +294,14 @@ async def list_requests(
     scope_id = clean_optional(scope_id)
 
     try:
-        connection = await _call(
+        connection = await _list_requests_with_retry(
             client,
-            lambda client: caido_api.list_requests_with_client(
-                client,
-                httpql_filter=httpql_filter,
-                first=first,
-                after=after,
-                sort_by=sort_by,
-                sort_order=sort_order,
-                scope_id=scope_id,
-            ),
+            httpql_filter=httpql_filter,
+            first=first,
+            after=after,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            scope_id=scope_id,
         )
 
         entries = []
