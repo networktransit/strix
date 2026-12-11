@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Any, cast
 
 from agents import RunContextWrapper, function_tool
 
@@ -137,7 +137,7 @@ def _coverage_summary(agent_graph: dict[str, Any]) -> dict[str, Any]:
 
 @function_tool(timeout=60)
 async def finish_scan(
-    ctx: RunContextWrapper,
+    ctx: RunContextWrapper[Any],
     executive_summary: str,
     methodology: str,
     technical_analysis: str,
@@ -321,7 +321,8 @@ async def finish_scan(
         technical_analysis: Consolidated findings + systemic themes.
         recommendations: Prioritized, actionable remediation.
     """
-    inner = ctx.context if isinstance(ctx.context, dict) else {}
+    context: Any = ctx.context
+    inner = cast("dict[str, Any]", context) if isinstance(context, dict) else {}
     coordinator = coordinator_from_context(inner)
     me = inner.get("agent_id")
     parent_id = inner.get("parent_id")
