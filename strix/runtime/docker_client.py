@@ -255,6 +255,8 @@ class StrixDockerSandboxSession(DockerSandboxSession):
                     self.caido_tunnel = tunnel
                     self.caido_tunnel_port = host_port
                 return ExposedPortEndpoint(host="127.0.0.1", port=self.caido_tunnel_port)
+        if not self.sandbox_network:
+            return await super()._resolve_exposed_port(port)
         try:
             self._container.reload()
         except docker_errors.APIError as e:

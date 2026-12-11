@@ -1,10 +1,17 @@
 """Privacy-mode sandbox configuration is fail-closed and opt-in."""
 
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from agents.sandbox.sandboxes.docker import DockerSandboxSession
+from agents.sandbox.types import ExposedPortEndpoint
 
-from strix.runtime.docker_client import _apply_ephemeral_sandbox, _validate_ephemeral_image
+from strix.runtime.docker_client import (
+    StrixDockerSandboxSession,
+    _apply_ephemeral_sandbox,
+    _validate_ephemeral_image,
+)
 
 
 def test_default_container_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,3 +65,15 @@ def test_private_runtime_rejects_image_declared_volumes(monkeypatch: pytest.Monk
         _validate_ephemeral_image({"Config": {"Volumes": {"/data": {}}}})
     with pytest.raises(TypeError, match="cannot inspect"):
         _validate_ephemeral_image({})
+
+
+@pytest.mark.asyncio
+async def test_other_ports_use_standard_docker_resolution() -> None:
+    session = StrixDockerSandboxSession.__new__(StrixDockerSandboxSession)
+    session.ephemeral_sandbox = True
+    session.sandbox_network = ""
+    endpoint = ExposedPortEndpoint(host="127.0.0.1", port=12345)
+    with patch.object(
+        DockerSandboxSession, "_resolve_exposed_port", AsyncMock(return_value=endpoint)
+    ):
+        assert await session._resolve_exposed_port(8080) == endpoint
