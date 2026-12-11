@@ -401,7 +401,7 @@ class ReportUsageHooks(RunHooks[dict[str, Any]]):
         if start is None:
             return
         started_at, started = start
-        ctx = context.context if isinstance(context.context, dict) else {}
+        ctx = context.context if isinstance(context.context, dict) else {}  # pyright: ignore[reportUnnecessaryIsInstance]
         agent_id = ctx.get("agent_id")
         record_tool_call(
             started_at=started_at,
@@ -420,7 +420,7 @@ class ReportUsageHooks(RunHooks[dict[str, Any]]):
         if report_state is None:
             return
 
-        ctx = context.context if isinstance(context.context, dict) else {}
+        ctx = context.context if isinstance(context.context, dict) else {}  # pyright: ignore[reportUnnecessaryIsInstance]
         agent_name = getattr(agent, "name", None)
         if not isinstance(agent_name, str):
             agent_name = None

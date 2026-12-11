@@ -108,7 +108,7 @@ def end(report_state: "TelemetryReport", exit_reason: str = "completed") -> None
     llm_props: dict[str, int | float] = {}
     try:
         usage = report_state.get_process_llm_usage()
-        if isinstance(usage, dict):
+        if isinstance(usage, dict):  # pyright: ignore[reportUnnecessaryIsInstance]
             llm_props = {
                 "llm_requests": int(usage.get("requests") or 0),
                 "llm_input_tokens": int(usage.get("input_tokens") or 0),

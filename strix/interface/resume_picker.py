@@ -408,7 +408,9 @@ def pick_run(
 ) -> RunSummary | None:
     stdin = stdin or sys.stdin
     console = console or Console()
-    if not (hasattr(stdin, "isatty") and stdin.isatty() and console.is_terminal):
+    if not (
+        stdin is not None and hasattr(stdin, "isatty") and stdin.isatty() and console.is_terminal
+    ):
         raise PickerUnavailableError(
             "--resume needs a run name when there is no interactive terminal"
         )
