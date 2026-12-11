@@ -341,9 +341,17 @@ class AgentCoordinator:
         skills: list[str] | None = None,
         model: str | None = None,
         effort: int | None = None,
+        max_active_agents: int | None = None,
     ) -> None:
         """``model`` is the effort model a sub-agent runs on, kept so a resume restores it."""
         async with self._lock:
+            if max_active_agents is not None:
+                active = sum(status in ACTIVE_STATUSES for status in self.statuses.values())
+                if active >= max_active_agents:
+                    raise RuntimeError(
+                        f"Active agent limit reached ({max_active_agents}); "
+                        "wait for an agent to finish before spawning another."
+                    )
             self.statuses[agent_id] = "running"
             self.parent_of[agent_id] = parent_id
             self.names[agent_id] = name

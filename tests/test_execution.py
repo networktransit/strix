@@ -133,6 +133,19 @@ async def test_reserve_stop_notifies_root_once(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.asyncio
+async def test_agent_limit_is_atomic_and_counts_root() -> None:
+    coordinator = AgentCoordinator()
+    await coordinator.register("root", "strix", parent_id=None, max_active_agents=2)
+
+    async def register(agent_id: str) -> None:
+        await coordinator.register(agent_id, "recon", parent_id="root", max_active_agents=2)
+
+    results = await asyncio.gather(register("child-a"), register("child-b"), return_exceptions=True)
+    assert sum(isinstance(result, Exception) for result in results) == 1
+    assert sum(status == "running" for status in coordinator.statuses.values()) == 2
+
+
+@pytest.mark.asyncio
 async def test_reserve_notice_names_the_root_finish_tool(monkeypatch: pytest.MonkeyPatch) -> None:
     coordinator = AgentCoordinator()
     coordinator.root_finish_tool = "finish_pr_review"
