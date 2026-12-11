@@ -171,10 +171,10 @@ def _schema_types(spec: dict[str, Any]) -> set[str]:
     if isinstance(raw, str):
         types.add(raw)
     elif isinstance(raw, list):
-        types.update(t for t in raw if isinstance(t, str))
-    for variant in spec.get("anyOf") or ():
+        types.update(t for t in cast("list[Any]", raw) if isinstance(t, str))  # type: ignore[redundant-cast]
+    for variant in cast("list[Any]", spec.get("anyOf") or ()):
         if isinstance(variant, dict):
-            types |= _schema_types(variant)
+            types |= _schema_types(cast("dict[str, Any]", variant))
     types.discard("null")
     return types
 
@@ -184,7 +184,8 @@ def _allows_null(spec: dict[str, Any]) -> bool:
     if raw == "null" or (isinstance(raw, list) and "null" in raw):
         return True
     return any(
-        isinstance(variant, dict) and _allows_null(variant) for variant in spec.get("anyOf") or ()
+        isinstance(variant, dict) and _allows_null(cast("dict[str, Any]", variant))
+        for variant in cast("list[Any]", spec.get("anyOf") or ())
     )
 
 
@@ -212,12 +213,12 @@ def _decode_structured(value: str, types: set[str]) -> Any:
     except json.JSONDecodeError:
         return value
     wanted = list if "array" in types else dict
-    return decoded if isinstance(decoded, wanted) else value
+    return cast("Any", decoded) if isinstance(decoded, wanted) else value
 
 
 def _coerce_argument(value: Any, spec: dict[str, Any], *, nullable: bool = False) -> Any:
     if value is None:
-        return value
+        return cast("Any", value)
     if nullable and is_nullish(value):
         # The model's stand-in for "no value"; as a filter it matches nothing.
         return None
@@ -228,7 +229,7 @@ def _coerce_argument(value: Any, spec: dict[str, Any], *, nullable: bool = False
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, str) and types & {"array", "object"} and "string" not in types:
         return _decode_structured(value, types)
-    return value
+    return cast("Any", value)
 
 
 # Only query tools get nullish coercion: there a literal "null" is a filter that
@@ -248,12 +249,16 @@ def _coerce_arguments(raw_input: str, schema: dict[str, Any], *, nullish: bool =
         return raw_input
 
     changed = False
+    payload = cast("dict[str, Any]", payload)
+    properties = cast("dict[str, Any]", properties)
     for key, value in payload.items():
         spec = properties.get(key)
         if not isinstance(spec, dict):
             continue
         coerced = _coerce_argument(
-            value, spec, nullable=nullish and _is_nullable(key, spec, schema)
+            value,
+            cast("dict[str, Any]", spec),
+            nullable=nullish and _is_nullable(key, cast("dict[str, Any]", spec), schema),
         )
         if coerced is not value:
             payload[key] = coerced
@@ -378,7 +383,7 @@ def _wrap_apply_patch(tool: CustomTool | FunctionTool) -> None:
 def _configure_filesystem_tools(
     toolset: Any, *, chat_completions: bool, strict_schemas: bool = True
 ) -> None:
-    for name, tool in vars(toolset).items():
+    for name, tool in cast("dict[str, Any]", vars(toolset)).items():
         if isinstance(tool, CustomTool | FunctionTool) and tool.name == "apply_patch":
             _wrap_apply_patch(tool)
         if chat_completions:
@@ -518,6 +523,7 @@ def _wrap_exec_command(tool: FunctionTool) -> FunctionTool:
         except (json.JSONDecodeError, TypeError):
             parsed = None
         if isinstance(parsed, dict):
+            parsed = cast("dict[str, Any]", parsed)
             if "shell" not in parsed:
                 parsed["shell"] = "bash"
             _apply_shell_output_cap(parsed)
@@ -529,7 +535,7 @@ def _wrap_exec_command(tool: FunctionTool) -> FunctionTool:
                     "Re-issue the call with workdir set to a directory path only."
                 )
             raw_input = json.dumps(parsed)
-            blocked = await check_action(ctx, "exec_command", cast("dict[str, Any]", parsed))
+            blocked = await check_action(ctx, "exec_command", parsed)
             if blocked is not None:
                 return blocked
         try:
@@ -545,6 +551,7 @@ def _wrap_exec_command(tool: FunctionTool) -> FunctionTool:
             )
         result = with_registration_reminder(result)
         if isinstance(parsed, dict):
+            parsed = cast("dict[str, Any]", parsed)
             return _annotate_running_non_tty(parsed, result)
         return result
 
@@ -561,12 +568,13 @@ def _wrap_write_stdin(tool: FunctionTool) -> FunctionTool:
         except json.JSONDecodeError:
             parsed = None
         if isinstance(parsed, dict):
+            parsed = cast("dict[str, Any]", parsed)
             if isinstance(parsed.get("chars"), str):
                 parsed["chars"] = _decode_chars_escape(parsed["chars"])
             _apply_shell_output_cap(parsed)
             raw_input = json.dumps(parsed)
-            if cast("dict[str, Any]", parsed).get("chars"):
-                blocked = await check_action(ctx, "write_stdin", cast("dict[str, Any]", parsed))
+            if parsed.get("chars"):
+                blocked = await check_action(ctx, "write_stdin", parsed)
                 if blocked is not None:
                     return blocked
         try:
@@ -581,7 +589,7 @@ def _wrap_write_stdin(tool: FunctionTool) -> FunctionTool:
 def _configure_shell_tools(
     toolset: Any, *, chat_completions: bool, strict_schemas: bool = True
 ) -> None:
-    for name, tool in vars(toolset).items():
+    for name, tool in cast("dict[str, Any]", vars(toolset)).items():
         if not isinstance(tool, FunctionTool):
             continue
         wrapped = _with_strictness(_with_coerced_arguments(tool), strict_schemas)
@@ -629,7 +637,11 @@ def _lifecycle_tool_completed(tool_name: str, output: Any) -> bool:
         parsed = json.loads(output)
     except (TypeError, ValueError):
         return False
-    return bool(isinstance(parsed, dict) and parsed.get("success") and parsed.get(completion_key))
+    return bool(
+        isinstance(parsed, dict)
+        and cast("dict[str, Any]", parsed).get("success")
+        and cast("dict[str, Any]", parsed).get(completion_key)
+    )
 
 
 def _wait_tool_parked(tool_name: str, output: Any) -> bool:
@@ -641,8 +653,8 @@ def _wait_tool_parked(tool_name: str, output: Any) -> bool:
         return False
     return bool(
         isinstance(parsed, dict)
-        and parsed.get("success")
-        and parsed.get("wait_outcome") == "waiting"
+        and cast("dict[str, Any]", parsed).get("success")
+        and cast("dict[str, Any]", parsed).get("wait_outcome") == "waiting"
     )
 
 
@@ -651,8 +663,11 @@ def _finish_tool_use_behavior(
     tool_results: list[FunctionToolResult],
 ) -> ToolsToFinalOutputResult:
     """Stop only after a lifecycle tool reports successful completion."""
+    context: Any = ctx.context
     interactive = (
-        bool(ctx.context.get("interactive", False)) if isinstance(ctx.context, dict) else False
+        bool(cast("dict[str, Any]", context).get("interactive", False))
+        if isinstance(context, dict)
+        else False
     )
     for tool_result in tool_results:
         if _lifecycle_tool_completed(tool_result.tool.name, tool_result.output):
