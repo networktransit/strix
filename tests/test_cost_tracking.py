@@ -553,3 +553,16 @@ def test_copilot_cost_estimation_does_not_start_authentication(
         )
     estimate.assert_not_called()
     report_state.record_observed_llm_cost.assert_not_called()
+
+
+def test_cost_estimation_does_not_authenticate_for_resolved_copilot_model() -> None:
+    report_state = MagicMock()
+    response = {"usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
+    with (
+        patch("strix.report.state.get_global_report_state", return_value=report_state),
+        patch("strix.report.state.resolve_litellm_model", return_value="github_copilot/model"),
+        patch("litellm.completion_cost") as estimate,
+    ):
+        litellm_cost_callback({"response_cost": None, "model": "other/model"}, response)
+    estimate.assert_not_called()
+    report_state.record_observed_llm_cost.assert_not_called()

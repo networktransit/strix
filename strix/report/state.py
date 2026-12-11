@@ -1252,7 +1252,7 @@ def _estimate_response_cost(kwargs: Any, completion_response: Any) -> float | No
 
     for candidate in candidates:
         resolved = resolve_litellm_model(candidate)
-        if not resolved:
+        if not resolved or resolved.lower().startswith("github_copilot/"):
             continue
         try:
             value = completion_cost(
