@@ -1232,6 +1232,13 @@ def _estimate_response_cost(kwargs: Any, completion_response: Any) -> float | No
     if isinstance(litellm_params, dict):
         provider = cast("dict[str, Any]", litellm_params).get("custom_llm_provider")
 
+    # LiteLLM resolves GitHub Copilot pricing by starting device authentication.
+    # A best-effort estimate must never launch login or block an assessment.
+    if model.lower().startswith("github_copilot/") or (
+        isinstance(provider, str) and provider.lower() == "github_copilot"
+    ):
+        return None
+
     usage_payload = _usage_payload(completion_response)
     if usage_payload is None:
         return None
