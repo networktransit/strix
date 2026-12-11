@@ -15,7 +15,7 @@ import logging
 import re
 import threading
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from agents import RunContextWrapper, function_tool
 
@@ -67,9 +67,11 @@ def hydrate_test_objects_from_disk(state_dir: Path) -> None:
             return
         # The file can sit where the agent writes, so nothing in it is taken as provisioned;
         # the scan seeds its provisioned accounts again on every start.
-        for identifier, entry in data.items() if isinstance(data, dict) else ():
+        for identifier, entry in (
+            cast("dict[str, Any]", data).items() if isinstance(data, dict) else ()
+        ):
             if isinstance(entry, dict) and _ISSUED_IDENTIFIER_RE.search(str(identifier)):
-                _objects[str(identifier)] = {**entry, "source": "agent"}
+                _objects[str(identifier)] = {**cast("dict[str, Any]", entry), "source": "agent"}
 
 
 def _persist() -> None:
@@ -95,7 +97,7 @@ def _append_csv_row(identifier: str, entry: dict[str, Any]) -> None:
             writer = csv.writer(file)
             if new_file:
                 writer.writerow(["identifier", "kind", "source", "created_at", "agent", "details"])
-            details = entry.get("details") or {}
+            details: Any = entry.get("details") or {}
             writer.writerow(
                 csv_safe(value)
                 for value in (
@@ -116,7 +118,7 @@ def _clean_details(details: Any) -> dict[str, str]:
     if not isinstance(details, dict):
         return {}
     clean: dict[str, str] = {}
-    for name, value in details.items():
+    for name, value in cast("dict[Any, Any]", details).items():  # type: ignore[redundant-cast]
         if len(clean) >= _MAX_DETAILS:
             break
         if not isinstance(name, str) or _SECRET_DETAIL_RE.search(name):
@@ -180,7 +182,7 @@ def matching_test_objects(text: str) -> list[dict[str, str]]:
     """Registered identifiers that appear in ``text`` as whole tokens."""
     with _lock:
         entries = list(_objects.items())
-    matches = []
+    matches: list[dict[str, str]] = []
     for identifier, entry in entries:
         if re.search(rf"(?<![\w@.-]){re.escape(identifier)}(?![\w@-])", text):
             matches.append(
@@ -200,7 +202,7 @@ def with_registration_reminder(result: Any) -> Any:
 
 @function_tool(timeout=30, strict_mode=False)
 async def register_test_object(
-    ctx: RunContextWrapper,
+    ctx: RunContextWrapper[Any],
     identifiers: list[str],
     kind: str,
     details: dict[str, dict[str, Any]] | None = None,
@@ -224,11 +226,16 @@ async def register_test_object(
             "qa7f3@example.com", "user_id": "Xk29dLq0", "role": "customer",
             "created_via": "POST /api/users"}}. Never passwords, tokens or keys.
     """
-    inner = ctx.context if isinstance(ctx.context, dict) else {}
+    context: Any = ctx.context
+    inner = cast("dict[str, Any]", context) if isinstance(context, dict) else {}
     agent_id = inner.get("agent_id") if isinstance(inner.get("agent_id"), str) else None
     names = getattr(inner.get("coordinator"), "names", None)
-    agent_name = names.get(agent_id) if isinstance(names, dict) and agent_id else None
-    per_object = details if isinstance(details, dict) else {}
+    agent_name = (
+        cast("dict[str, str]", names).get(agent_id)
+        if isinstance(names, dict) and agent_id
+        else None
+    )
+    per_object = cast("dict[str, Any]", details) if isinstance(details, dict) else {}
 
     def _run() -> list[str]:
         return [
