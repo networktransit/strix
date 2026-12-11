@@ -150,6 +150,87 @@ def _apply_run_labels(create_kwargs: dict[str, Any]) -> None:
         labels["strix-run-type"] = run_type
 
 
+# This mode is opt-in until the complete authenticated workflow can protect
+# host-side agent output as well. A memory-backed mount is not a guarantee
+# against host or virtual-machine swap.
+_EPHEMERAL_BOOTSTRAP = r"""set -eu
+if [ "${STRIX_DISABLE_PROXY:-}" != "1" ]; then
+  args=()
+  IFS=',' read -ra domains <<< "${STRIX_CAIDO_ALLOWED_DOMAINS:-}"
+  for domain in "${domains[@]}"; do
+    [ -z "$domain" ] || args+=(--ui-domain "$domain")
+  done
+  caido-cli --listen 0.0.0.0:48080 --allow-guests --no-logging --no-open \
+    "${args[@]}" --import-ca-cert /app/certs/ca.p12 --import-ca-cert-pass "" \
+    >/tmp/caido-startup.log 2>&1 &
+  caido_pid=$!
+  ready=0
+  for attempt in {1..30}; do
+    kill -0 "$caido_pid" 2>/dev/null || exit 1
+    code=$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
+      http://127.0.0.1:48080/graphql/ || true)
+    if [[ "$code" = 200 || "$code" = 400 ]]; then
+      ready=1
+      break
+    fi
+    sleep 1
+  done
+  [ "$ready" = 1 ] || exit 1
+  mkdir -p /home/pentester/.pki/nssdb
+  certutil -N -d sql:/home/pentester/.pki/nssdb --empty-password
+  certutil -A -n 'Testing Root CA' -t 'C,,' -i /app/certs/ca.crt -d sql:/home/pentester/.pki/nssdb
+fi
+mkdir -p /workspace/.agent-browser-screenshots
+cd /workspace
+exec tail -f /dev/null
+"""
+
+
+def _validate_ephemeral_image(attributes: dict[str, Any]) -> None:
+    if os.environ.get("STRIX_EPHEMERAL_SANDBOX") != "1":
+        return
+    image_config = attributes.get("Config")
+    if not isinstance(image_config, dict):
+        raise TypeError("Ephemeral sandbox cannot inspect image volumes")
+    if cast("dict[str, Any]", image_config).get("Volumes"):
+        raise ValueError("Ephemeral sandbox does not support image volumes")
+
+
+def _apply_ephemeral_sandbox(create_kwargs: dict[str, Any]) -> None:
+    """Use a read-only image and temporary browser/proxy storage when requested."""
+    if os.environ.get("STRIX_EPHEMERAL_SANDBOX") != "1":
+        return
+    if create_kwargs.get("mounts") or create_kwargs.get("devices"):
+        raise ValueError("Ephemeral sandbox does not support host mounts or devices")
+    if "SYS_ADMIN" in create_kwargs.get("cap_add", []):
+        raise ValueError("Ephemeral sandbox does not support SYS_ADMIN")
+    options = "uid=1000,gid=1000,mode=0700"
+    create_kwargs.update(
+        read_only=True,
+        entrypoint=["/bin/bash", "-c"],
+        command=[_EPHEMERAL_BOOTSTRAP],
+        tmpfs={
+            "/tmp": f"{options},size=512m,exec",  # nosec B108  # noqa: S108 - tmpfs mount
+            "/workspace": f"{options},size=512m,exec",
+            "/home/pentester/.local/share/caido": f"{options},size=512m",
+            "/home/pentester/.pki": f"{options},size=16m",
+            "/home/pentester/.agent-browser": f"{options},size=256m",
+            "/home/pentester/.cache": f"{options},size=256m",
+            "/home/pentester/.config": f"{options},size=128m",
+        },
+        log_config=LogConfig(type=LogConfig.types.NONE),
+    )
+    create_kwargs.setdefault("shm_size", "256m")
+
+
+def _prepare_ephemeral_sandbox(
+    create_kwargs: dict[str, Any], docker_client: Any, image: str
+) -> None:
+    if os.environ.get("STRIX_EPHEMERAL_SANDBOX") == "1":
+        _validate_ephemeral_image(docker_client.images.get(image).attrs)
+    _apply_ephemeral_sandbox(create_kwargs)
+
+
 class StrixDockerSandboxSession(DockerSandboxSession):
     sandbox_network: str = ""
 
@@ -280,6 +361,8 @@ class StrixDockerSandboxClient(DockerSandboxClient):
                         read_only=spec.get("read_only", False),
                     )
                 )
+
+        _prepare_ephemeral_sandbox(create_kwargs, self.docker_client, image)
 
         logger.debug(
             "Creating sandbox container: image=%s caps=%s exposed_ports=%s",

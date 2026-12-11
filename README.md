@@ -95,6 +95,12 @@ strix --target ./app-directory
 > [!NOTE]
 > First run automatically pulls the sandbox Docker image. Results are saved to `strix_runs/<run-name>`
 
+For a Docker web assessment, `STRIX_EPHEMERAL_SANDBOX=1` opts into a read-only
+sandbox with temporary browser, proxy and workspace storage. It rejects host
+mounts, devices and images with declared volumes. This option does not protect
+host-side logs, agent messages, or provider traffic, and temporary memory can
+be swapped to disk. It is not a complete credential protection solution.
+
 ### Updating
 
 ```bash
