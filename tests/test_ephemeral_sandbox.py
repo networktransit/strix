@@ -1,5 +1,6 @@
 """Privacy-mode sandbox configuration is fail-closed and opt-in."""
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -7,6 +8,7 @@ import pytest
 from agents.sandbox.sandboxes.docker import DockerSandboxSession
 from agents.sandbox.types import ExposedPortEndpoint
 
+from strix.runtime import session_manager
 from strix.runtime.docker_client import (
     StrixDockerSandboxSession,
     _apply_ephemeral_sandbox,
@@ -77,3 +79,14 @@ async def test_other_ports_use_standard_docker_resolution() -> None:
         DockerSandboxSession, "_resolve_exposed_port", AsyncMock(return_value=endpoint)
     ):
         assert await session._resolve_exposed_port(8080) == endpoint
+
+
+def test_ephemeral_mode_rejects_other_backends(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("STRIX_EPHEMERAL_SANDBOX", "1")
+    monkeypatch.setattr(
+        session_manager,
+        "load_settings",
+        lambda: SimpleNamespace(runtime=SimpleNamespace(backend="other")),
+    )
+    with pytest.raises(ValueError, match="requires the Docker backend"):
+        session_manager._selected_backend()
