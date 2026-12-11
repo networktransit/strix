@@ -23,7 +23,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from agents import RunContextWrapper, function_tool
 
@@ -48,9 +48,10 @@ VALID_OUTCOMES: tuple[str, ...] = (
 _OUTCOMES_REQUIRING_EVIDENCE = frozenset({"ruled_out", "not_applicable", "needs_follow_up"})
 
 
-def _caller_identity(ctx: RunContextWrapper) -> tuple[str | None, str | None]:
+def _caller_identity(ctx: RunContextWrapper[Any]) -> tuple[str | None, str | None]:
     """Return the (agent_id, agent_name) of the agent invoking this tool."""
-    inner = ctx.context if isinstance(ctx.context, dict) else {}
+    context: Any = ctx.context
+    inner = cast("dict[str, Any]", context) if isinstance(context, dict) else {}
     raw_agent_id = inner.get("agent_id")
     agent_id = raw_agent_id if isinstance(raw_agent_id, str) else None
     agent_name: str | None = None
@@ -58,7 +59,7 @@ def _caller_identity(ctx: RunContextWrapper) -> tuple[str | None, str | None]:
     if agent_id is not None and coordinator is not None:
         names = getattr(coordinator, "names", {})
         if isinstance(names, dict):
-            raw_agent_name = names.get(agent_id)
+            raw_agent_name = cast("dict[str, Any]", names).get(agent_id)
             agent_name = raw_agent_name if isinstance(raw_agent_name, str) else None
     return agent_id, agent_name
 
@@ -91,8 +92,8 @@ def hydrate_coverage_from_disk(state_dir: Path) -> None:
             return
         _coverage_storage.update(
             {
-                eid: entry
-                for eid, entry in data.items()
+                eid: cast("dict[str, Any]", entry)
+                for eid, entry in cast("dict[Any, Any]", data).items()  # type: ignore[redundant-cast]
                 if isinstance(eid, str) and isinstance(entry, dict)
             }
         )
@@ -360,7 +361,9 @@ def _list_impl(
             listing["agent_name"] = agent_name
         history = entry.get("history")
         if isinstance(history, list) and history:
-            listing["previous_outcomes"] = [str(h.get("outcome", "")) for h in history]
+            listing["previous_outcomes"] = [
+                str(h.get("outcome", "")) for h in cast("list[dict[str, Any]]", history)
+            ]
         if caller_agent_id is not None and entry.get("agent_id") == caller_agent_id:
             listing["by_you"] = True
         entries.append(listing)
