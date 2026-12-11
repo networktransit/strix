@@ -7,7 +7,7 @@ import json
 import os
 import time
 import urllib.request
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 
@@ -159,7 +159,26 @@ async def list_requests_with_client(
     # fetch them only on demand with request.get / view_request. Bounding a page
     # also keeps Caido's GraphQL response small when an agent asks for many rows.
     first = min(max(first, 1), _MAX_REQUESTS_PAGE_SIZE)
-    builder = client.request.list().first(first).include_raw(False)
+    # SDK 0.2.0 validates its conditional raw fields as required even when
+    # the query explicitly excludes them. Adapt only the metadata response;
+    # do not fetch or invent raw traffic in the public result.
+    from caido_sdk_client.sdks.request import RequestsListBuilder
+
+    class MetadataGraphQL:
+        async def query(self, document: str, variables: dict[str, Any]) -> Any:
+            result: dict[str, Any] = await client.graphql.query(document, variables=variables)
+            edges = cast("list[dict[str, Any]]", result.get("requests", {}).get("edges", []))
+            for edge in edges:
+                node = cast("dict[str, Any]", edge.get("node") or {})
+                node.setdefault("raw", "")
+                response = node.get("response")
+                if isinstance(response, dict):
+                    cast("dict[str, Any]", response).setdefault("raw", "")
+            return result
+
+    builder = (
+        RequestsListBuilder(cast("Any", MetadataGraphQL())).first(first).include_raw(options=False)
+    )
     if httpql_filter:
         builder = builder.filter(httpql_filter)
     if after:
