@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from strix.core.paths import run_record_path
 from strix.interface.tui.approval_history import read_approval_history
@@ -30,9 +30,9 @@ def severity_counts(vulns: list[Any]) -> dict[str, int]:
     ``informational``, ``unknown``, missing, ...) folds into ``low`` so the
     shared UI renders cleanly.
     """
-    counts = dict.fromkeys(_KNOWN_SEVERITIES, 0)
+    counts: dict[str, int] = dict.fromkeys(_KNOWN_SEVERITIES, 0)
     for vuln in vulns:
-        raw = vuln.get("severity") if isinstance(vuln, dict) else None
+        raw = cast("dict[str, Any]", vuln).get("severity") if isinstance(vuln, dict) else None
         severity = str(raw or "").lower().strip()
         if severity not in counts:
             severity = "low"
@@ -60,6 +60,7 @@ def read_run_summary(run_dir: Path) -> dict[str, Any]:
     record = _load_json(run_record_path(run_dir), default={})
     if not isinstance(record, dict):
         record = {}
+    record = cast("dict[str, Any]", record)
     status = record.get("status")
     finished = status in _TERMINAL_STATUSES and bool(record.get("end_time"))
     return {**record, "finished": finished}
@@ -69,9 +70,9 @@ def primary_target(record: dict[str, Any]) -> str | None:
     """The first target's original string from a run record, or None."""
     targets = record.get("targets_info")
     if isinstance(targets, list):
-        for entry in targets:
+        for entry in cast("list[Any]", targets):  # type: ignore[redundant-cast]
             if isinstance(entry, dict):
-                original = entry.get("original")
+                original = cast("dict[str, Any]", entry).get("original")
                 if isinstance(original, str) and original:
                     return original
     return None
@@ -80,7 +81,7 @@ def primary_target(record: dict[str, Any]) -> str | None:
 def read_vulnerabilities(run_dir: Path) -> list[Any]:
     """The ``vulnerabilities.json`` list (empty until a scan writes it)."""
     data = _load_json(run_dir / "vulnerabilities.json", default=[])
-    return data if isinstance(data, list) else []
+    return cast("list[Any]", data) if isinstance(data, list) else []  # type: ignore[redundant-cast]
 
 
 def read_report_markdown(run_dir: Path) -> str:
