@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from strix.core.paths import run_record_path, runs_base_dir, runtime_state_dir
 
@@ -46,8 +46,7 @@ def list_run_summaries(*, cwd: Path | None = None) -> list[RunSummary]:
 
 
 def _summarize(run_dir: Path, record: Any) -> RunSummary:
-    if not isinstance(record, dict):
-        record = {}
+    record = cast("dict[str, Any]", record) if isinstance(record, dict) else {}
     findings = _load_json(run_dir / "vulnerabilities.json", default=[])
     return RunSummary(
         run_name=run_dir.name,
@@ -55,7 +54,7 @@ def _summarize(run_dir: Path, record: Any) -> RunSummary:
         started_at=str(record.get("start_time") or ""),
         ended_at=str(record.get("end_time") or ""),
         status=str(record.get("status") or "unknown"),
-        findings=len(findings) if isinstance(findings, list) else 0,
+        findings=len(cast("list[Any]", findings)) if isinstance(findings, list) else 0,  # type: ignore[redundant-cast]
         resumable=(runtime_state_dir(run_dir) / "agents.json").is_file(),
         title=_title(record, findings),
     )
@@ -69,17 +68,23 @@ def _title(record: dict[str, Any], findings: Any) -> str:
     instruction = str(record.get("user_instruction") or record.get("instruction") or "").strip()
     if instruction:
         return instruction.splitlines()[0]
-    found = [f for f in findings if isinstance(f, dict)] if isinstance(findings, list) else []
-    worst = min(found, key=lambda f: _SEVERITY_RANK.get(str(f.get("severity")), 4), default={})
+    found = (
+        [cast("dict[str, Any]", f) for f in cast("list[Any]", findings) if isinstance(f, dict)]  # type: ignore[redundant-cast]
+        if isinstance(findings, list)
+        else []
+    )
+    empty: dict[str, Any] = {}
+    worst = min(found, key=lambda f: _SEVERITY_RANK.get(str(f.get("severity")), 4), default=empty)
     return re.split(r" via | on | \(", str(worst.get("title") or ""))[0]
 
 
 def _describe_target(record: dict[str, Any]) -> str:
-    targets = record.get("targets_info")
+    targets: Any = record.get("targets_info")
+    target_list = cast("list[Any]", targets) if isinstance(targets, list) else []  # type: ignore[redundant-cast]
     originals = [
-        str(entry["original"])
-        for entry in targets or []
-        if isinstance(entry, dict) and entry.get("original")
+        str(cast("dict[str, Any]", entry)["original"])
+        for entry in target_list
+        if isinstance(entry, dict) and cast("dict[str, Any]", entry).get("original")
     ]
     if originals:
         if len(originals) == 1:
