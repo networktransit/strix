@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 class _PooledConnectionSession(SQLiteSession):
-    @contextmanager
+    @contextmanager  # pyright: ignore[reportDeprecated]
     def _locked_connection(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
             if self._closed:
@@ -66,20 +66,24 @@ def _output_has_image(item_dict: dict[str, Any]) -> bool:
     return (
         item_dict.get("type") == "function_call_output"
         and isinstance(item_dict.get("output"), list)
-        and any(isinstance(b, dict) and b.get("type") == "input_image" for b in item_dict["output"])
+        and any(
+            isinstance(b, dict) and cast("dict[str, Any]", b).get("type") == "input_image"
+            for b in item_dict["output"]
+        )
     )
 
 
 def _elided_output(item_dict: dict[str, Any], text: str) -> dict[str, Any]:
     # Replace only image blocks; sibling text blocks are preserved.
     output = item_dict.get("output")
-    blocks = output if isinstance(output, list) else []
+    blocks = cast("list[Any]", output) if isinstance(output, list) else []  # type: ignore[redundant-cast]
     return {
         "type": "function_call_output",
         "call_id": item_dict.get("call_id"),
         "output": [
             {"type": "input_text", "text": text}
-            if isinstance(block, dict) and block.get("type") == "input_image"
+            if isinstance(block, dict)
+            and cast("dict[str, Any]", block).get("type") == "input_image"
             else block
             for block in blocks
         ],
@@ -111,7 +115,7 @@ async def _rewrite_session(
         if not changed:
             return False
         rebuilt_items = cast("list[TResponseInputItem]", rebuilt)
-        original_items = cast("list[TResponseInputItem]", list(items))
+        original_items = list(items)
         await session.clear_session()
         try:
             await session.add_items(rebuilt_items)
@@ -204,11 +208,11 @@ def scrub_images_from_items(items: list[Any], *, text: str = _INHERITED_IMAGE_TE
 
     def _scrub(obj: Any) -> Any:
         if isinstance(obj, dict):
-            if obj.get("type") == "input_image":
+            if cast("dict[str, Any]", obj).get("type") == "input_image":
                 return {"type": "input_text", "text": text}
-            return {k: _scrub(v) for k, v in obj.items()}
+            return {k: _scrub(v) for k, v in cast("dict[str, Any]", obj).items()}
         if isinstance(obj, list):
-            return [_scrub(v) for v in obj]
+            return [_scrub(v) for v in cast("list[Any]", obj)]  # type: ignore[redundant-cast]
         return obj
 
     return [_scrub(item) for item in items]
