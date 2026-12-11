@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from agents.models.interface import ModelTracing
 from openai.types.responses import ResponseOutputMessage
@@ -151,7 +151,7 @@ def _prepare_report_for_comparison(report: dict[str, Any]) -> dict[str, Any]:
         "dependency_metadata",
     ]
 
-    cleaned = {}
+    cleaned: dict[str, Any] = {}
     for field in relevant_fields:
         if report.get(field):
             value = report[field]
@@ -167,6 +167,7 @@ def _dependency_identity(report: dict[str, Any]) -> tuple[str, str, str] | None:
     if not isinstance(metadata, dict):
         return None
 
+    metadata = cast("dict[str, Any]", metadata)
     raw_cve = report.get("cve")
     raw_package = metadata.get("package_name")
     if not raw_cve or not raw_package:
@@ -184,7 +185,7 @@ def _manifest_path(report: dict[str, Any]) -> str:
     metadata = report.get("dependency_metadata")
     if not isinstance(metadata, dict):
         return ""
-    return str(metadata.get("manifest_path") or "").strip()
+    return str(cast("dict[str, Any]", metadata).get("manifest_path") or "").strip()
 
 
 def _distinct_manifest_paths(candidate: dict[str, Any], report: dict[str, Any]) -> bool:
