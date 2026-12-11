@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sys
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -245,3 +246,14 @@ def test_resume_non_object_run_json_exits(
     captured = capsys.readouterr()
     assert "run.json unreadable" in captured.err
     assert "not an object" in captured.err
+
+
+def test_ephemeral_sandbox_flag_sets_runtime_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stub_settings(monkeypatch)
+    monkeypatch.setenv("STRIX_EPHEMERAL_SANDBOX", "0")
+    monkeypatch.setattr(
+        sys, "argv", ["strix", "-t", "https://example.test", "-n", "--ephemeral-sandbox"]
+    )
+    args = cli_main.parse_arguments()
+    assert args.ephemeral_sandbox is True
+    assert os.environ["STRIX_EPHEMERAL_SANDBOX"] == "1"

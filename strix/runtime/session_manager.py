@@ -302,6 +302,13 @@ async def _start_pass_through(session: Any, upstream: str | None) -> None:
         logger.error("Caido bootstrap failed and the pass-through proxy did not start")
 
 
+def _selected_backend() -> str:
+    backend = load_settings().runtime.backend
+    if os.environ.get("STRIX_EPHEMERAL_SANDBOX") == "1" and backend != "docker":
+        raise ValueError("Ephemeral sandbox requires the Docker backend")
+    return backend
+
+
 async def create_or_reuse(
     scan_id: str,
     *,
@@ -343,7 +350,7 @@ async def create_or_reuse(
         logger.info("Reusing existing sandbox session for scan %s", scan_id)
         return cached
 
-    backend_name = load_settings().runtime.backend
+    backend_name = _selected_backend()
     backend = get_backend(backend_name)
 
     if backend_supports_bind_mounts(backend_name):

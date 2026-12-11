@@ -124,6 +124,13 @@ Strix Cloud:
     )
 
     parser.add_argument(
+        "--ephemeral-sandbox",
+        action="store_true",
+        help="Use the Docker sandbox with temporary browser and proxy storage. "
+        "This does not protect host artifacts or agent output.",
+    )
+
+    parser.add_argument(
         "--update",
         action="store_true",
         help="Update strix to the latest version and exit. Self-updates the "
@@ -335,6 +342,8 @@ Strix Cloud:
     )
 
     args = parser.parse_args()
+    if args.ephemeral_sandbox:
+        os.environ["STRIX_EPHEMERAL_SANDBOX"] = "1"
     # Startup-resolved state lives alongside the parsed flags. The full schema
     # is established here so downstream code reads attributes directly.
     args.needs_setup = False
