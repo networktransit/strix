@@ -65,8 +65,8 @@ if TYPE_CHECKING:
     from agents.mcp import MCPServer
     from mcp.types import Tool as MCPTool
 
-    from strix.tools.mcp.client import ResultTransform
     from strix.tools.mcp.config import McpConnectionConfig
+    from strix.tools.mcp.transport import ResultTransform
 
     # One operation to run against the live session, e.g. ``list_tools`` or a tool
     # call. Runs on the supervising task (supervised sessions) or inline (adopted
@@ -386,7 +386,7 @@ class SupervisedMcpSession:
         is unavailable. A call rejection keeps the connection usable because the
         provider rejected the request, not the session.
         """
-        from strix.tools.mcp.client import dispatch_mcp_call
+        from strix.tools.mcp.transport import dispatch_mcp_call
 
         async def job(server: MCPServer) -> Any:
             return await dispatch_mcp_call(
@@ -400,13 +400,13 @@ class SupervisedMcpSession:
 
         outcome = await self._run_job(job, phase="call")
         if outcome.call_failure is not None:
-            from strix.tools.mcp.client import _errored_tool_output
+            from strix.tools.mcp.transport import errored_tool_output
 
-            return _errored_tool_output(self._call_rejected_message(outcome.call_failure))
+            return errored_tool_output(self._call_rejected_message(outcome.call_failure))
         if outcome.dead:
-            from strix.tools.mcp.client import _errored_tool_output
+            from strix.tools.mcp.transport import errored_tool_output
 
-            return _errored_tool_output(self._unavailable_message())
+            return errored_tool_output(self._unavailable_message())
         return outcome.value
 
     # -- job routing ----------------------------------------------------------
@@ -709,14 +709,14 @@ class SupervisedMcpSession:
         same task before the error propagates, so a failed connect never orphans
         an MCP subprocess or half-open HTTP session.
         """
-        from strix.tools.mcp.client import _build_server
+        from strix.tools.mcp.transport import build_server
 
         if self._config is None:
             raise RuntimeError(f"MCP connection {self._name!r} has no config to connect")
         built = (
-            _build_server(self._config, self._bearer_auth)
+            build_server(self._config, self._bearer_auth)
             if self._bearer_auth is not None
-            else _build_server(self._config)
+            else build_server(self._config)
         )
         server = built.server
         self._recorder = built.recorder

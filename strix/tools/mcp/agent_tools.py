@@ -31,10 +31,10 @@ from typing import TYPE_CHECKING, Any, cast
 from agents import RunContextWrapper, function_tool
 
 from strix.core.action_approvals import guard_function_tool
-from strix.tools.mcp.client import _errored_tool_output  # pyright: ignore[reportPrivateUsage]
 from strix.tools.mcp.naming import namespaced_tool_name
 from strix.tools.mcp.registry import MCP_REGISTRY_CONTEXT_KEY, McpRegistry
 from strix.tools.mcp.session import McpConnectionUnavailableError
+from strix.tools.mcp.transport import errored_tool_output
 
 
 if TYPE_CHECKING:
@@ -307,7 +307,7 @@ async def call_mcp(
     try:
         available = await entry.ensure_catalog()
     except McpConnectionUnavailableError as exc:
-        return _errored_tool_output(str(exc))
+        return errored_tool_output(str(exc))
     valid_names = {mcp_tool.name for mcp_tool in available}
     if tool not in valid_names:
         return (

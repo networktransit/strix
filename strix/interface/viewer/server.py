@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
+import strix.interface.viewer.auth as auth  # noqa: PLR0402
 from strix.core.paths import run_record_path
-from strix.interface.viewer import auth
 from strix.interface.viewer.transcript import (
     build_run_state,
     primary_target,
