@@ -22,6 +22,7 @@ re-merging the parent body. Track upstream for an injection hook.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import os
@@ -46,6 +47,8 @@ from docker.types import LogConfig  # type: ignore[import-untyped, unused-ignore
 from docker.types import Mount as DockerSDKMount  # type: ignore[import-untyped, unused-ignore]
 from docker.utils import parse_repository_tag  # type: ignore[import-untyped, unused-ignore]
 from requests.exceptions import RequestException
+
+from strix.runtime.caido_tunnel import CaidoTunnel
 
 
 logger = logging.getLogger(__name__)
@@ -160,7 +163,7 @@ if [ "${STRIX_DISABLE_PROXY:-}" != "1" ]; then
   for domain in "${domains[@]}"; do
     [ -z "$domain" ] || args+=(--ui-domain "$domain")
   done
-  caido-cli --listen 0.0.0.0:48080 --allow-guests --no-logging --no-open \
+  caido-cli --listen 127.0.0.1:48080 --allow-guests --no-logging --no-open \
     "${args[@]}" --import-ca-cert /app/certs/ca.p12 --import-ca-cert-pass "" \
     >/tmp/caido-startup.log 2>&1 &
   caido_pid=$!
@@ -220,6 +223,9 @@ def _apply_ephemeral_sandbox(create_kwargs: dict[str, Any]) -> None:
         },
         log_config=LogConfig(type=LogConfig.types.NONE),
     )
+    ports = create_kwargs.get("ports")
+    if isinstance(ports, dict):
+        cast("dict[str, Any]", ports).pop("48080/tcp", None)
     create_kwargs.setdefault("shm_size", "256m")
 
 
@@ -233,8 +239,22 @@ def _prepare_ephemeral_sandbox(
 
 class StrixDockerSandboxSession(DockerSandboxSession):
     sandbox_network: str = ""
+    ephemeral_sandbox: bool = False
+    caido_tunnel: CaidoTunnel | None = None
+    tunnel_lock: asyncio.Lock | None = None
+    caido_tunnel_port: int = 0
 
     async def _resolve_exposed_port(self, port: int) -> ExposedPortEndpoint:
+        if self.ephemeral_sandbox and port == 48080:
+            if self.tunnel_lock is None:
+                self.tunnel_lock = asyncio.Lock()
+            async with self.tunnel_lock:
+                if self.caido_tunnel is None:
+                    tunnel = CaidoTunnel(str(self._container.id), port)
+                    host_port = await tunnel.start()
+                    self.caido_tunnel = tunnel
+                    self.caido_tunnel_port = host_port
+                return ExposedPortEndpoint(host="127.0.0.1", port=self.caido_tunnel_port)
         try:
             self._container.reload()
         except docker_errors.APIError as e:
@@ -382,12 +402,19 @@ class StrixDockerSandboxClient(DockerSandboxClient):
         session = await super().create(**kwargs)
         network = _sandbox_network()
         inner = session._inner  # pyright: ignore[reportPrivateUsage]
-        if network and isinstance(inner, DockerSandboxSession):
+        ephemeral = os.environ.get("STRIX_EPHEMERAL_SANDBOX") == "1"
+        if (network or ephemeral) and isinstance(inner, DockerSandboxSession):
             inner.__class__ = StrixDockerSandboxSession
-            cast("StrixDockerSandboxSession", inner).sandbox_network = network
+            private = cast("StrixDockerSandboxSession", inner)
+            private.sandbox_network = network or ""
+            private.ephemeral_sandbox = ephemeral
         return session
 
     async def delete(self, session: SandboxSession) -> SandboxSession:
+        inner = session._inner  # pyright: ignore[reportPrivateUsage]
+        if isinstance(inner, StrixDockerSandboxSession) and inner.caido_tunnel is not None:
+            await inner.caido_tunnel.close()
+            inner.caido_tunnel = None
         container_id = getattr(getattr(session._inner, "state", None), "container_id", None)  # pyright: ignore[reportPrivateUsage]
         if container_id:
             # Best-effort kill: NotFound/APIError cover a gone or unhappy

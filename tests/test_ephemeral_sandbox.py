@@ -18,9 +18,14 @@ def test_private_runtime_uses_read_only_and_temporary_storage(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("STRIX_EPHEMERAL_SANDBOX", "1")
-    options: dict[str, Any] = {"cap_add": ["NET_ADMIN", "NET_RAW"]}
+    options: dict[str, Any] = {
+        "cap_add": ["NET_ADMIN", "NET_RAW"],
+        "ports": {"48080/tcp": ("127.0.0.1", None), "8080/tcp": ("127.0.0.1", None)},
+    }
     _apply_ephemeral_sandbox(options)
     assert options["read_only"] is True
+    assert "48080/tcp" not in options["ports"]
+    assert "8080/tcp" in options["ports"]
     assert options["entrypoint"] == ["/bin/bash", "-c"]
     assert options["log_config"]["Type"] == "none"
     # The SDK executes its workspace helper from /tmp.
