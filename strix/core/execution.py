@@ -129,7 +129,7 @@ def _agent_tools_text(agent: Any) -> str:
 
 
 async def _compact_session(
-    agent: Any, session: Session, run_config: RunConfig, *, force: bool
+    agent: Any, session: Session | None, run_config: RunConfig, *, force: bool
 ) -> bool:
     model = _run_config_model(run_config)
     if session is None or model is None:
@@ -493,7 +493,7 @@ async def respawn_subagents(
     hooks: RunHooks[dict[str, Any]] | None = None,
     child_models: Mapping[str, tuple[Any, RunConfig, dict[str, Any]]] | None = None,
 ) -> None:
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         agents_snapshot = [
             (aid, status, dict(coordinator.metadata.get(aid, {})))
             for aid, status in coordinator.statuses.items()
@@ -749,7 +749,7 @@ async def _plain_waiting_timeout(
     agents is re-checked on a timer, and only until it has spent its idle
     budget re-parking without hearing anything.
     """
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         status = coordinator.statuses.get(agent_id)
         has_error = agent_id in coordinator.errors
         runtime = coordinator.runtimes.get(agent_id)
@@ -989,7 +989,7 @@ async def _run_cycle(  # noqa: PLR0912, PLR0915
 
 
 async def _agent_status(coordinator: AgentCoordinator, agent_id: str) -> Status | None:
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         return coordinator.statuses.get(agent_id)
 
 
@@ -1123,7 +1123,7 @@ async def _notify_parent_on_stall(
     agent_id: str,
 ) -> None:
     """Tell the parent that a child parked mid-task, so it stops waiting blindly."""
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         parent = coordinator.parent_of.get(agent_id)
         name = coordinator.names.get(agent_id, agent_id)
     if parent is None:
@@ -1148,7 +1148,7 @@ async def notify_parent_on_terminal(
     template = _TERMINAL_NOTICE.get(status)
     if template is None:
         return
-    async with coordinator._lock:
+    async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
         parent = coordinator.parent_of.get(agent_id)
         name = coordinator.names.get(agent_id, agent_id)
     if parent is None:
