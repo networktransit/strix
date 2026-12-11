@@ -26,12 +26,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from agents import RunContextWrapper, function_tool
 
 from strix.core.action_approvals import guard_function_tool
-from strix.tools.mcp.client import _errored_tool_output
+from strix.tools.mcp.client import _errored_tool_output  # pyright: ignore[reportPrivateUsage]
 from strix.tools.mcp.naming import namespaced_tool_name
 from strix.tools.mcp.registry import MCP_REGISTRY_CONTEXT_KEY, McpRegistry
 from strix.tools.mcp.session import McpConnectionUnavailableError
@@ -41,8 +41,9 @@ if TYPE_CHECKING:
     from mcp.types import Tool as MCPTool
 
 
-def _registry_from_ctx(ctx: RunContextWrapper) -> McpRegistry | None:
-    context = ctx.context if isinstance(ctx.context, dict) else {}
+def _registry_from_ctx(ctx: RunContextWrapper[Any]) -> McpRegistry | None:
+    raw_context: Any = ctx.context
+    context = cast("dict[str, Any]", raw_context) if isinstance(raw_context, dict) else {}
     registry = context.get(MCP_REGISTRY_CONTEXT_KEY)
     return registry if isinstance(registry, McpRegistry) else None
 
@@ -63,7 +64,7 @@ def _format_tool(tool: MCPTool) -> str:
 
 
 @function_tool(timeout=60)
-async def list_mcps(ctx: RunContextWrapper) -> dict[str, Any]:
+async def list_mcps(ctx: RunContextWrapper[Any]) -> dict[str, Any]:
     """List available MCP connections, loading each connection's catalog on first use.
 
     Read-only. Returns one entry per connection with its ``id`` (the exact name
@@ -112,7 +113,7 @@ async def list_mcps(ctx: RunContextWrapper) -> dict[str, Any]:
 
 
 @function_tool(timeout=60)
-async def describe_mcp(ctx: RunContextWrapper, connection: str) -> str:
+async def describe_mcp(ctx: RunContextWrapper[Any], connection: str) -> str:
     """Return one connection's full tool catalog as a compatibility fallback.
 
     Read-only. This result can be large because it includes every tool schema.
@@ -167,7 +168,7 @@ def _search_score(tool: MCPTool, query_terms: list[str], active: bool) -> tuple[
 
 @function_tool(timeout=60)
 async def search_mcp_tools(
-    ctx: RunContextWrapper,
+    ctx: RunContextWrapper[Any],
     connection: str,
     query: str,
     limit: int = 8,
@@ -224,7 +225,7 @@ async def search_mcp_tools(
 
 @function_tool(timeout=60)
 async def get_mcp_tool_schema(
-    ctx: RunContextWrapper,
+    ctx: RunContextWrapper[Any],
     connection: str,
     tool: str,
 ) -> dict[str, Any] | str:
@@ -261,7 +262,7 @@ async def get_mcp_tool_schema(
 @guard_function_tool
 @function_tool(timeout=120, strict_mode=False)
 async def call_mcp(
-    ctx: RunContextWrapper,
+    ctx: RunContextWrapper[Any],
     connection: str,
     tool: str,
     arguments: Any = None,
@@ -314,10 +315,11 @@ async def call_mcp(
             "Call search_mcp_tools, then get_mcp_tool_schema."
         )
     session = await entry.ensure_connected()
-    context = ctx.context if isinstance(ctx.context, dict) else {}
+    raw_context: Any = ctx.context
+    context = cast("dict[str, Any]", raw_context) if isinstance(raw_context, dict) else {}
     return await session.dispatch(
         tool,
-        arguments or {},
+        cast("dict[str, Any]", arguments) if arguments else {},
         label=namespaced_tool_name(connection, tool),
         result_transform=entry.result_transform,
         supports_images=context.get("supports_images", True),
