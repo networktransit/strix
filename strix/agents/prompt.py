@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -127,7 +127,11 @@ def render_system_prompt(
         skill_content = load_skills(
             skills_to_load, supports_images=supports_images, coverage_tools=coverage_tools
         )
-        env.globals["get_skill"] = lambda name: skill_content.get(name, "")
+
+        def get_skill(name: str) -> str:
+            return skill_content.get(name, "")
+
+        cast("dict[str, Any]", env.globals)["get_skill"] = get_skill
 
         # Skills every agent of this kind loads come first, so siblings share them
         # as a cached prefix; the ones the caller asked for vary and go after.
