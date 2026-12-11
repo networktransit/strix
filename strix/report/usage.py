@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 from agents.usage import Usage, deserialize_usage, serialize_usage
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -110,7 +110,7 @@ class LLMUsageLedger:
     def record_observed_cost(self, cost: float) -> None:
         if self.zero_cost:
             return
-        if isinstance(cost, int | float) and cost > 0:
+        if isinstance(cost, int | float) and cost > 0:  # pyright: ignore[reportUnnecessaryIsInstance]
             self._observed_cost += float(cost)
             self._has_observed_cost = True
 
@@ -171,7 +171,8 @@ class LLMUsageLedger:
         record["cost"] = total_cost
         record["observed_cost"] = self._observed_cost if self._has_observed_cost else None
         record["providers"] = {name: tally.model_dump() for name, tally in self._providers.items()}
-        record["agents"] = []
+        agent_records: list[dict[str, Any]] = []
+        record["agents"] = agent_records
 
         weights = self._cost_weights()
         total_weight = sum(weights.values())
@@ -196,7 +197,7 @@ class LLMUsageLedger:
                     "estimated_cost": _round_cost(self._agent_estimated_cost.get(agent_id, 0.0)),
                 }
             )
-            record["agents"].append(agent_record)
+            agent_records.append(agent_record)
 
         return record
 
@@ -231,6 +232,7 @@ class LLMUsageLedger:
 
         if not isinstance(raw_usage, dict):
             return
+        raw_usage = cast("dict[str, Any]", raw_usage)
 
         try:
             self._providers = _PROVIDER_USAGE.validate_python(raw_usage.get("providers") or {})
@@ -251,9 +253,10 @@ class LLMUsageLedger:
             self._observed_cost = _float_or_zero(observed_cost)
             self._has_observed_cost = True
 
-        for raw_agent in raw_usage.get("agents") or []:
+        for raw_agent in cast("list[Any]", raw_usage.get("agents") or []):
             if not isinstance(raw_agent, dict):
                 continue
+            raw_agent = cast("dict[str, Any]", raw_agent)
             agent_id = str(raw_agent.get("agent_id") or "").strip()
             if not agent_id:
                 continue
@@ -383,7 +386,7 @@ def _details_to_dict(details: Any) -> dict[str, Any]:
     if details is None:
         return {}
     if isinstance(details, list):
-        for item in details:
+        for item in cast("list[Any]", details):  # type: ignore[redundant-cast]
             result = _details_to_dict(item)
             if result:
                 return result
@@ -392,7 +395,7 @@ def _details_to_dict(details: Any) -> dict[str, Any]:
         return _details_to_dict(details.model_dump())
     if not isinstance(details, dict):
         return {}
-    return {str(k): v for k, v in details.items() if v is not None}
+    return {str(k): v for k, v in cast("dict[str, Any]", details).items() if v is not None}
 
 
 def _int_or_zero(value: Any) -> int:
