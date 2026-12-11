@@ -49,6 +49,35 @@ def test_streams_data_and_closes_connections(
     asyncio.run(run())
 
 
+def test_multiple_messages_share_one_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    executable = tmp_path / "docker"
+    executable.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "for line in sys.stdin.buffer:\n"
+        " sys.stdout.buffer.write(line)\n"
+        " sys.stdout.buffer.flush()\n"
+    )
+    executable.chmod(0o700)
+    monkeypatch.setattr("strix.runtime.caido_tunnel.shutil.which", lambda _: str(executable))
+
+    async def run() -> None:
+        tunnel = CaidoTunnel("b" * 64, 48080)
+        port = await tunnel.start()
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        for message in (b"first\n", b"second\n"):
+            writer.write(message)
+            await writer.drain()
+            assert await asyncio.wait_for(reader.readline(), 5) == message
+        writer.close()
+        await writer.wait_closed()
+        await tunnel.close()
+
+    asyncio.run(run())
+
+
 def test_rejects_invalid_container_and_missing_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match="container ID"):
         CaidoTunnel("--invalid", 48080)
