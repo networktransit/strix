@@ -42,6 +42,7 @@ _DEFAULT_CAIDO_URL = "http://127.0.0.1:48080"
 _DEFAULT_CAIDO_TIMEOUT_MS = 45_000
 _MIN_CAIDO_TIMEOUT_MS = 10_000
 _MAX_CAIDO_TIMEOUT_MS = 50_000
+_MAX_REQUESTS_PAGE_SIZE = 50
 _CLIENT_CACHE: dict[str, Client] = {}
 _CLIENT_LOCK = asyncio.Lock()
 _REQ_FIELD_MAP: dict[SortBy, tuple[str, str]] = {
@@ -154,7 +155,11 @@ async def list_requests_with_client(
     sort_order: SortOrder = "desc",
     scope_id: str | None = None,
 ) -> Any:
-    builder = client.request.list().first(first)
+    # Listing is for metadata. Raw request and response bodies can be large;
+    # fetch them only on demand with request.get / view_request. Bounding a page
+    # also keeps Caido's GraphQL response small when an agent asks for many rows.
+    first = min(max(first, 1), _MAX_REQUESTS_PAGE_SIZE)
+    builder = client.request.list().first(first).include_raw(False)
     if httpql_filter:
         builder = builder.filter(httpql_filter)
     if after:
