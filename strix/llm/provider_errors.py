@@ -97,9 +97,9 @@ def _daily_quota(raw: Any) -> bool:
     per-day limits; only the ``google.rpc.QuotaFailure`` violations tell them apart.
     """
     details = _record(_parsed(raw).get("error")).get("details")
-    for detail in details if isinstance(details, list) else []:
+    for detail in cast("list[Any]", details) if isinstance(details, list) else []:  # type: ignore[redundant-cast]
         violations = _record(detail).get("violations")
-        for violation in violations if isinstance(violations, list) else []:
+        for violation in cast("list[Any]", violations) if isinstance(violations, list) else []:  # type: ignore[redundant-cast]
             quota_id = _record(violation).get("quotaId")
             if isinstance(quota_id, str) and ("PerDay" in quota_id or "Daily" in quota_id):
                 return True
@@ -124,7 +124,10 @@ def _body_codes(raw: Any) -> list[str]:
         error.get("status"),
         error.get("error_type"),
         # Google ``google.rpc.ErrorInfo`` details carry the specific reason.
-        *(_record(detail).get("reason") for detail in details or [] if isinstance(details, list)),
+        *(
+            _record(detail).get("reason")
+            for detail in (cast("list[Any]", details) if isinstance(details, list) else [])  # type: ignore[redundant-cast]
+        ),
         _record(error.get("innererror")).get("code"),
         _record(error.get("metadata")).get("error_type"),
         _record(response.get("error")).get("code"),
