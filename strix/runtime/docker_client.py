@@ -33,10 +33,10 @@ from agents.sandbox.manifest import Manifest
 from agents.sandbox.sandboxes.docker import (
     DockerSandboxClient,
     DockerSandboxSession,
-    _build_docker_volume_mounts,
-    _docker_port_key,
-    _manifest_requires_fuse,
-    _manifest_requires_sys_admin,
+    _build_docker_volume_mounts,  # pyright: ignore[reportPrivateUsage]
+    _docker_port_key,  # pyright: ignore[reportPrivateUsage]
+    _manifest_requires_fuse,  # pyright: ignore[reportPrivateUsage]
+    _manifest_requires_sys_admin,  # pyright: ignore[reportPrivateUsage]
 )
 from agents.sandbox.session.sandbox_session import SandboxSession
 from agents.sandbox.types import ExposedPortEndpoint
@@ -85,7 +85,7 @@ def _apply_sandbox_devices(create_kwargs: dict[str, Any]) -> None:
     devices = _sandbox_devices()
     if not devices:
         return
-    existing = [str(item) for item in (create_kwargs.get("devices") or [])]
+    existing = [str(item) for item in cast("list[Any]", create_kwargs.get("devices") or [])]
     for path in devices:
         spec = f"{path}:{path}:rwm"
         if spec not in existing and path not in existing:
@@ -169,9 +169,9 @@ class StrixDockerSandboxSession(DockerSandboxSession):
                 cause=e,
             ) from e
 
-        attrs = getattr(self._container, "attrs", {}) or {}
-        networks = attrs.get("NetworkSettings", {}).get("Networks", {})
-        endpoint = networks.get(self.sandbox_network) or {}
+        attrs: dict[str, Any] = getattr(self._container, "attrs", {}) or {}
+        networks: dict[str, Any] = attrs.get("NetworkSettings", {}).get("Networks", {})
+        endpoint: dict[str, Any] = networks.get(self.sandbox_network) or {}
         ip = endpoint.get("IPAddress") or endpoint.get("GlobalIPv6Address")
         if not isinstance(ip, str) or not ip:
             raise ExposedPortUnavailableError(
@@ -248,10 +248,11 @@ class StrixDockerSandboxClient(DockerSandboxClient):
         # ----- END VERBATIM COPY -----
 
         # Strix injections — append, don't overwrite, so FUSE/SYS_ADMIN survives.
-        cap_add = create_kwargs.setdefault("cap_add", [])
+        cap_add: Any = create_kwargs.setdefault("cap_add", [])
         if not isinstance(cap_add, list):
             cap_add = list(cap_add)
             create_kwargs["cap_add"] = cap_add
+        cap_add = cast("list[Any]", cap_add)
         for cap in ("NET_ADMIN", "NET_RAW"):
             if cap not in cap_add:
                 cap_add.append(cap)
@@ -297,14 +298,14 @@ class StrixDockerSandboxClient(DockerSandboxClient):
     async def create(self, **kwargs: Any) -> SandboxSession:
         session = await super().create(**kwargs)
         network = _sandbox_network()
-        inner = session._inner
+        inner = session._inner  # pyright: ignore[reportPrivateUsage]
         if network and isinstance(inner, DockerSandboxSession):
             inner.__class__ = StrixDockerSandboxSession
             cast("StrixDockerSandboxSession", inner).sandbox_network = network
         return session
 
     async def delete(self, session: SandboxSession) -> SandboxSession:
-        container_id = getattr(getattr(session._inner, "state", None), "container_id", None)
+        container_id = getattr(getattr(session._inner, "state", None), "container_id", None)  # pyright: ignore[reportPrivateUsage]
         if container_id:
             # Best-effort kill: NotFound/APIError cover a gone or unhappy
             # container. RequestException covers a torn-down daemon socket —
