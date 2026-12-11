@@ -216,6 +216,8 @@ class RuntimeSettings(BaseSettings):
     backend: str = Field(default="docker", alias="STRIX_RUNTIME_BACKEND")
     # Max screenshot/image tool outputs kept live per agent context (0 = none).
     max_context_images: int = Field(default=3, ge=0, alias="STRIX_MAX_CONTEXT_IMAGES")
+    # Keep parallel agent load bounded on small, single-host deployments.
+    max_active_agents: int = Field(default=6, ge=1, le=64, alias="STRIX_MAX_ACTIVE_AGENTS")
 
 
 class TelemetrySettings(BaseSettings):
