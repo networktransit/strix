@@ -13,7 +13,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from agents import RunConfig
 from agents.sandbox import SandboxRunConfig
@@ -484,11 +484,13 @@ async def run_strix_scan(
     mcp_registry: McpRegistry | None = None
 
     try:
-        targets = scan_config.get("targets") or []
+        targets = cast("list[dict[str, Any]]", scan_config.get("targets") or [])
         scan_mode = str(scan_config.get("scan_mode") or "deep")
         is_whitebox = any(t.get("type") == "local_code" for t in targets)
         diff_scope = scan_config.get("diff_scope")
-        is_diff_scoped = bool(isinstance(diff_scope, dict) and diff_scope.get("active"))
+        is_diff_scoped = bool(
+            isinstance(diff_scope, dict) and cast("dict[str, Any]", diff_scope).get("active")
+        )
         skills = list(scan_config.get("skills") or [])
         root_task = build_root_task(scan_config)
         model_settings_for = functools.partial(
@@ -763,7 +765,7 @@ async def run_strix_scan(
                 len(resume_instruction),
             )
 
-        async with coordinator._lock:
+        async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
             root_status = coordinator.statuses.get(root_id)
 
         set_scan_phase("agent_loop")
@@ -784,7 +786,7 @@ async def run_strix_scan(
         if not interactive and result is not None:
             final = getattr(result, "final_output", None)
             # Lifecycle tools mark the root completed.
-            async with coordinator._lock:
+            async with coordinator._lock:  # pyright: ignore[reportPrivateUsage]
                 root_completed = coordinator.statuses.get(root_id) == "completed"
             if not root_completed:
                 logger.error(
@@ -799,7 +801,7 @@ async def run_strix_scan(
     except BudgetExceededError as exc:
         logger.info("Scan %s stopped: %s", scan_id, exc)
         _note_exit_reason("budget_exceeded")
-        if root_id is not None:
+        if root_id is not None:  # pyright: ignore[reportUnnecessaryComparison]
             with contextlib.suppress(Exception):
                 await coordinator.set_status(root_id, "stopped")
         return None
@@ -812,19 +814,19 @@ async def run_strix_scan(
             scan_id,
         )
         _note_exit_reason("rate_limited")
-        if root_id is not None:
+        if root_id is not None:  # pyright: ignore[reportUnnecessaryComparison]
             with contextlib.suppress(Exception):
                 await coordinator.set_status(root_id, "stopped")
         return None
     except (asyncio.CancelledError, KeyboardInterrupt):
         logger.info("Scan %s interrupted by the user", scan_id)
-        if root_id is not None:
+        if root_id is not None:  # pyright: ignore[reportUnnecessaryComparison]
             with contextlib.suppress(Exception):
                 await coordinator.set_status(root_id, "running")
         raise
     except BaseException:
         logger.exception("Strix scan %s failed", scan_id)
-        if root_id is not None:
+        if root_id is not None:  # pyright: ignore[reportUnnecessaryComparison]
             with contextlib.suppress(Exception):
                 await coordinator.set_status(root_id, "failed")
         raise
@@ -833,7 +835,7 @@ async def run_strix_scan(
         configure_spill_writer(None)
         # Settle descendants before closing sessions: on a clean finish a child
         # can still be mid-turn, and closing its session underneath it crashes it.
-        if root_id is not None:
+        if root_id is not None:  # pyright: ignore[reportUnnecessaryComparison]
             with contextlib.suppress(Exception):
                 await coordinator.cancel_descendants(root_id)
         for s in sessions_to_close:
@@ -843,7 +845,7 @@ async def run_strix_scan(
             with contextlib.suppress(Exception):
                 await mcp_registry.close()
         with contextlib.suppress(Exception):
-            await coordinator._maybe_snapshot()
+            await coordinator._maybe_snapshot()  # pyright: ignore[reportPrivateUsage]
         if cleanup_on_exit:
             logger.info("Tearing down sandbox session for scan %s", scan_id)
             await session_manager.cleanup(scan_id)
