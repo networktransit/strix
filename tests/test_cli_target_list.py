@@ -250,7 +250,7 @@ def test_resume_non_object_run_json_exits(
 
 def test_ephemeral_sandbox_flag_sets_runtime_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     _stub_settings(monkeypatch)
-    monkeypatch.delenv("STRIX_EPHEMERAL_SANDBOX", raising=False)
+    monkeypatch.setenv("STRIX_EPHEMERAL_SANDBOX", "0")
     monkeypatch.setattr(
         sys, "argv", ["strix", "-t", "https://example.test", "-n", "--ephemeral-sandbox"]
     )
