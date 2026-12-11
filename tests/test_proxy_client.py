@@ -348,6 +348,26 @@ async def test_list_requests_retries_timeout_once(monkeypatch: pytest.MonkeyPatc
     assert sleeps == [1]
 
 
+async def test_list_requests_success_logs_latency_without_filter(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = _FakeClient("host")
+
+    async def listing(_client: Any, **_kwargs: Any) -> str:
+        return "ok"
+
+    monkeypatch.setattr(caido_api, "list_requests_with_client", listing)
+    with caplog.at_level("INFO", logger=tools.__name__):
+        assert (
+            await tools._list_requests_with_retry(
+                cast("Any", client), httpql_filter="private-filter"
+            )
+            == "ok"
+        )
+    assert "Caido request listing succeeded in" in caplog.text
+    assert "private-filter" not in caplog.text
+
+
 async def test_list_requests_does_not_retry_invalid_filter(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

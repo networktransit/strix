@@ -8,6 +8,7 @@ import functools
 import json
 import logging
 import re
+import time
 from dataclasses import is_dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -193,9 +194,10 @@ def _is_timeout_error(exc: BaseException) -> bool:
 
 async def _list_requests_with_retry(client: Client, **kwargs: Any) -> Any:
     """Retry one transient Caido request-list timeout, not query errors."""
+    started = time.monotonic()
     for attempt in range(2):
         try:
-            return await _call(
+            result = await _call(
                 client,
                 lambda current: caido_api.list_requests_with_client(current, **kwargs),
             )
@@ -204,6 +206,12 @@ async def _list_requests_with_retry(client: Client, **kwargs: Any) -> Any:
                 raise
             logger.warning("Caido list_requests timed out; retrying once")
             await asyncio.sleep(1)
+        else:
+            logger.info(
+                "Caido request listing succeeded in %d ms",
+                round((time.monotonic() - started) * 1000),
+            )
+            return result
     raise AssertionError("unreachable")
 
 
