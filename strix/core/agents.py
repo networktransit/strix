@@ -52,7 +52,7 @@ class AgentRuntime:
     # agent is terminal nothing will ever read its mailbox again.
     resumable: bool = True
     wake: asyncio.Event = field(default_factory=asyncio.Event)
-    mailbox: list[dict[str, Any]] = field(default_factory=list)
+    mailbox: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     user_wake_required: bool = False
 
 
@@ -650,7 +650,7 @@ class AgentCoordinator:
         await self._maybe_snapshot()
 
     async def cancel_descendants(self, agent_id: str) -> None:
-        tasks = []
+        tasks: list[asyncio.Task[Any]] = []
         async with self._lock:
             for aid in reversed(self._subtree_order_locked(agent_id)):
                 task = self.runtimes.get(aid, AgentRuntime()).task
@@ -780,10 +780,14 @@ class AgentCoordinator:
             self.wait_kinds = dict(snap.get("wait_kinds", {}))
             mailboxes = snap.get("mailboxes", {})
             if isinstance(mailboxes, dict):
-                for aid, msgs in mailboxes.items():
+                for aid, msgs in cast("dict[str, Any]", mailboxes).items():
                     if isinstance(msgs, list):
                         runtime = self.runtimes.setdefault(aid, AgentRuntime())
-                        runtime.mailbox = [dict(m) for m in msgs if isinstance(m, dict)]
+                        runtime.mailbox = [
+                            dict(cast("dict[str, Any]", m))
+                            for m in cast("list[Any]", msgs)  # type: ignore[redundant-cast]
+                            if isinstance(m, dict)
+                        ]
             self._budget_stopped = bool(snap.get("budget_stopped", False))
             self._reserve_stopped = bool(snap.get("reserve_stopped", False))
             self._budget_paused = bool(snap.get("budget_paused", False))
