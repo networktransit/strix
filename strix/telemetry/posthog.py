@@ -17,7 +17,7 @@ from strix.telemetry._common import (
 
 
 if TYPE_CHECKING:
-    from strix.report.state import ReportState
+    from strix.telemetry._types import TelemetryReport
 
 
 logger = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ def finding(severity: str, cwe: str | None = None, is_cve: bool = False) -> None
     )
 
 
-def end(report_state: "ReportState", exit_reason: str = "completed") -> None:
+def end(report_state: "TelemetryReport", exit_reason: str = "completed") -> None:
     if report_state.posthog_scan_ended_sent:
         return
     if report_state.scan_ended_exit_reason is None:
