@@ -186,7 +186,8 @@ async def list_requests_with_client(
     if scope_id:
         builder = builder.scope(scope_id)
     target, field = _REQ_FIELD_MAP[sort_by]
-    builder = (builder.descending if sort_order == "desc" else builder.ascending)(target, field)
+    order_fn = builder.descending if sort_order == "desc" else builder.ascending
+    builder = cast("RequestsListBuilder", cast("Any", order_fn)(target, field))
     return await builder.execute()
 
 
@@ -639,7 +640,7 @@ def _clean_sitemap_metadata(node: dict[str, Any]) -> dict[str, Any]:
         "label": node["label"],
         "has_descendants": node["hasDescendants"],
     }
-    meta = node.get("metadata")
+    meta = cast("dict[str, Any] | None", node.get("metadata"))
     if isinstance(meta, dict) and (meta.get("isTls") is not None or meta.get("port")):
         meta_out: dict[str, Any] = {}
         if meta.get("isTls") is not None:
@@ -659,7 +660,7 @@ def _clean_sitemap_request_summary(req: dict[str, Any] | None) -> dict[str, Any]
         out["method"] = req["method"]
     if req.get("path"):
         out["path"] = req["path"]
-    resp = req.get("response") or {}
+    resp = cast("dict[str, Any]", req.get("response") or {})
     if resp.get("statusCode"):
         out["status_code"] = resp["statusCode"]
     return out or None
@@ -697,16 +698,16 @@ async def list_sitemap_with_client(
             _SITEMAP_DESCENDANTS_QUERY,
             variables={"parentId": parent_id, "depth": depth},
         )
-        data = raw.get("sitemapDescendantEntries") or {}
+        data = cast("dict[str, Any]", raw.get("sitemapDescendantEntries") or {})
     else:
         raw = await client.graphql.query(
             _SITEMAP_ROOTS_QUERY,
             variables={"scopeId": scope_id},
         )
-        data = raw.get("sitemapRootEntries") or {}
+        data = cast("dict[str, Any]", raw.get("sitemapRootEntries") or {})
 
-    edges = data.get("edges") or []
-    total = (data.get("count") or {}).get("value", 0)
+    edges = cast("list[dict[str, Any]]", data.get("edges") or [])
+    total = cast("int", cast("dict[str, Any]", data.get("count") or {}).get("value", 0))
     skip = max(0, (page - 1) * page_size)
     sliced = [edge["node"] for edge in edges[skip : skip + page_size]]
 
@@ -735,12 +736,12 @@ async def view_sitemap_entry_with_client(
     entry_id: str,
 ) -> dict[str, Any]:
     raw = await client.graphql.query(_SITEMAP_ENTRY_QUERY, variables={"id": entry_id})
-    entry = raw.get("sitemapEntry")
+    entry = cast("dict[str, Any] | None", raw.get("sitemapEntry"))
     if not entry:
         return {"success": False, "error": f"Sitemap entry {entry_id} not found"}
 
     cleaned = _clean_sitemap_metadata(entry)
-    primary = entry.get("request") or {}
+    primary = cast("dict[str, Any]", entry.get("request") or {})
     if primary:
         primary_clean: dict[str, Any] = {}
         if primary.get("method"):
@@ -752,8 +753,8 @@ async def view_sitemap_entry_with_client(
         if primary_clean:
             cleaned["request"] = primary_clean
 
-    related = entry.get("requests") or {}
-    related_edges = related.get("edges") or []
+    related = cast("dict[str, Any]", entry.get("requests") or {})
+    related_edges = cast("list[dict[str, Any]]", related.get("edges") or [])
     related_nodes = [edge["node"] for edge in related_edges]
     related_clean = [
         summary
@@ -762,7 +763,7 @@ async def view_sitemap_entry_with_client(
     ]
     cleaned["related_requests"] = {
         "requests": related_clean,
-        "total_count": (related.get("count") or {}).get("value", 0),
+        "total_count": cast("dict[str, Any]", related.get("count") or {}).get("value", 0),
     }
     return {"success": True, "entry": cleaned}
 
