@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -134,7 +134,11 @@ class LlmSettings(BaseSettings):
             text = value.strip()
             value = json.loads(text) if text.startswith("[") else text.split(",")
         if isinstance(value, list):
-            return [name.strip() for name in value if isinstance(name, str) and name.strip()]
+            return [
+                name.strip()
+                for name in cast("list[object]", value)
+                if isinstance(name, str) and name.strip()
+            ]
         return value
 
 
