@@ -10,7 +10,7 @@ import logging
 import re
 from dataclasses import is_dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from agents import RunContextWrapper, function_tool
 from agents.tool import default_tool_timeout_error_message
@@ -66,8 +66,9 @@ _CHECKED_BODY_CHARS = 64 * 1024
 _CREDENTIAL_HEADER_RE = re.compile(r"authorization|cookie|token|api[-_]?key|secret|session", re.I)
 
 
-async def _ctx_client(ctx: RunContextWrapper) -> Client | None:
-    inner: dict[str, Any] = ctx.context if isinstance(ctx.context, dict) else {}
+async def _ctx_client(ctx: RunContextWrapper[Any]) -> Client | None:
+    context: Any = ctx.context
+    inner = cast("dict[str, Any]", context) if isinstance(context, dict) else {}
     client: Client | CaidoBootstrapHandle | None = inner.get("caido_client")
     if isinstance(client, CaidoBootstrapHandle):
         try:
@@ -140,11 +141,11 @@ def _to_tool_json(value: Any) -> Any:
     if is_dataclass(value) and not isinstance(value, type):
         return {k: _to_tool_json(v) for k, v in dataclasses.asdict(value).items()}
     if hasattr(value, "model_dump"):
-        return _to_tool_json(value.model_dump())
+        return _to_tool_json(cast("Any", value).model_dump())
     if isinstance(value, dict):
-        return {str(k): _to_tool_json(v) for k, v in value.items()}
+        return {str(k): _to_tool_json(v) for k, v in cast("dict[Any, Any]", value).items()}  # type: ignore[redundant-cast]
     if isinstance(value, list | tuple | set):
-        return [_to_tool_json(v) for v in value]
+        return [_to_tool_json(v) for v in cast("Any", value)]
     return str(value)
 
 
@@ -306,7 +307,7 @@ async def list_requests(
             scope_id=scope_id,
         )
 
-        entries = []
+        entries: list[dict[str, Any]] = []
         for edge in connection.edges:
             req = edge.node.request
             resp = edge.node.response
@@ -448,7 +449,7 @@ def _format_search_hits(content: str, pattern: str) -> dict[str, Any]:
     except re.error as exc:
         return {"success": False, "error": f"Invalid regex: {exc}"}
 
-    hits = []
+    hits: list[dict[str, Any]] = []
     for match in regex.finditer(content):
         start, end = match.span()
         before = content[max(0, start - 40) : start]
