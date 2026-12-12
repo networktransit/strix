@@ -9,9 +9,12 @@ call at a time against the shared client.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+from agents.tool_context import ToolContext
 from caido_sdk_client.errors import OperationUserError
 
 from strix.runtime.caido_handle import CaidoBootstrapHandle
@@ -406,3 +409,49 @@ def test_err_logs_caido_errors_as_warnings(caplog: pytest.LogCaptureFixture) -> 
 
     [record] = caplog.records
     assert record.levelname == "WARNING"
+
+
+async def test_list_requests_logs_only_page_metadata(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = _FakeClient("host")
+    page = SimpleNamespace(
+        has_next_page=False, has_previous_page=False, start_cursor=None, end_cursor=None
+    )
+
+    async def listing(_client: Any, **_kwargs: Any) -> Any:
+        request = SimpleNamespace(
+            id="private-id",
+            host="private-host",
+            port=443,
+            method="GET",
+            path="/private",
+            query="",
+            is_tls=True,
+            created_at=datetime.now(UTC),
+        )
+        return SimpleNamespace(
+            edges=[
+                SimpleNamespace(
+                    node=SimpleNamespace(request=request, response=None), cursor="private-cursor"
+                )
+            ],
+            page_info=page,
+        )
+
+    monkeypatch.setattr(tools, "_list_requests_with_retry", listing)
+    with caplog.at_level("INFO", logger=tools.__name__):
+        result = await tools.list_requests.on_invoke_tool(
+            ToolContext(
+                context={"caido_client": client},
+                tool_name="list_requests",
+                tool_call_id="test",
+                tool_arguments="{}",
+            ),
+            '{"httpql_filter":"private-filter"}',
+        )
+    assert '"success": true' in result
+    assert "Caido captured request page: entries=1 filtered=true paginated=false" in caplog.text
+    assert "private-filter" not in caplog.text
+    assert "private-host" not in caplog.text
+    assert "private-id" not in caplog.text
