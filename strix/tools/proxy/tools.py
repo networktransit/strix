@@ -315,6 +315,14 @@ async def list_requests(
             scope_id=scope_id,
         )
 
+        # This is a single potentially filtered page, not a run-wide traffic count.
+        # Never log filters, request identifiers, URLs, cookies, or payloads.
+        logger.info(
+            "Caido captured request page: entries=%d filtered=%s paginated=%s",
+            len(connection.edges),
+            str(bool(httpql_filter or scope_id)).lower(),
+            str(bool(after or connection.page_info.has_next_page)).lower(),
+        )
         entries: list[dict[str, Any]] = []
         for edge in connection.edges:
             req = edge.node.request
